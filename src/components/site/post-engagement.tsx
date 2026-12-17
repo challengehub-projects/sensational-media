@@ -95,8 +95,9 @@ function findAuthor(items: Comment[], id: string): string | null {
 }
 
 export function PostEngagement({ slug, title, initialViews, initialLikes, initialComments, commentMode }: Props) {
-  const [likes, setLikes] = useState(initialLikes);
   const [liked, setLiked] = useState(false);
+  const likedRef = useRef(false);
+  const [likesCount, setLikesCount] = useState(initialLikes);
   const [comments, setComments] = useState<Comment[]>(() => normalizeComments(initialComments));
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -112,7 +113,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   // per-comment local likes (demo)
   const [likedComments, setLikedComments] = useState<Record<string, boolean>>({});
-  const [commentLikeCounts, setCommentLikeCounts] = useState<Record<string, number>>({});
+  const likedCommentsRef = useRef<Record<string, boolean>>({});
 
   const totalComments = useMemo(() => countComments(comments), [comments]);
   const replyingToName = useMemo(() => (replyTo ? findAuthor(comments, replyTo) : null), [replyTo, comments]);
@@ -143,22 +144,16 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   }, []);
 
   function toggleLike() {
-    setLiked((prev) => {
-      const next = !prev;
-      setLikes((n) => (next ? n + 1 : Math.max(0, n - 1)));
-      return next;
-    });
+    const next = !likedRef.current;
+    likedRef.current = next;
+    setLiked(next);
+    setLikesCount((n) => Math.max(0, n + (next ? 1 : -1)));
   }
 
   function toggleCommentLike(id: string) {
-    setLikedComments((prev) => {
-      const nextLiked = !prev[id];
-      setCommentLikeCounts((counts) => ({
-        ...counts,
-        [id]: Math.max(0, (counts[id] || 0) + (nextLiked ? 1 : -1)),
-      }));
-      return { ...prev, [id]: nextLiked };
-    });
+    const next = !likedCommentsRef.current[id];
+    likedCommentsRef.current[id] = next;
+    setLikedComments((prev) => ({ ...prev, [id]: next }));
   }
 
   async function handleShare() {
@@ -257,7 +252,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
           className={`inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm font-semibold transition ${liked ? "bg-[#FDEBEC] text-[#E11D2A]" : "bg-zinc-50 text-zinc-800 hover:bg-zinc-100"}`}
         >
           <IconHeart filled={liked} />
-          <span>{formatCount(likes)}</span>
+          <span>{formatCount(likesCount)}</span>
         </button>
 
         <button
@@ -398,10 +393,9 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                       depth={0}
                       onReply={startReply}
                       liked={!!likedComments[c.id]}
-                      likeCount={commentLikeCounts[c.id] || 0}
+                      likeCount={likedComments[c.id] ? 1 : 0}
                       onToggleLike={toggleCommentLike}
                       likedComments={likedComments}
-                      commentLikeCounts={commentLikeCounts}
                     />
                   ))}
                   {hasMore && (
@@ -482,7 +476,6 @@ function CommentItem({
   likeCount,
   onToggleLike,
   likedComments,
-  commentLikeCounts,
 }: {
   comment: Comment;
   depth: number;
@@ -491,7 +484,6 @@ function CommentItem({
   likeCount: number;
   onToggleLike: (id: string) => void;
   likedComments: Record<string, boolean>;
-  commentLikeCounts: Record<string, number>;
 }) {
   const replies = comment.replies || [];
   const canNest = depth < 3;
@@ -540,10 +532,9 @@ function CommentItem({
               depth={canNest ? depth + 1 : depth}
               onReply={onReply}
               liked={!!likedComments[r.id]}
-              likeCount={commentLikeCounts[r.id] || 0}
+              likeCount={likedComments[r.id] ? 1 : 0}
               onToggleLike={onToggleLike}
               likedComments={likedComments}
-              commentLikeCounts={commentLikeCounts}
             />
           ))}
         </div>
