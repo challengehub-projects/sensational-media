@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Next.js
+.next/
+out/
+build/
+.vercel
+
+# Build outputs
+dist/
+coverage/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.tsbuildinfo
+next-env.d.ts
+
+# Firebase service account (never commit)
+*service-account*.json
+firebase-adminsdk*.json
+
+# Misc
+*.log

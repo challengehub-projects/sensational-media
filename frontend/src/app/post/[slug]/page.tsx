@@ -1,0 +1,149 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Gallery } from "@/components/site/gallery";
+import { ShareBar } from "@/components/site/share-bar";
+import { PostEngagement } from "@/components/site/post-engagement";
+import { PostCard } from "@/components/site/post-card";
+import { getPostBySlug, getRelatedPosts, posts } from "@/data/posts";
+import { CATEGORY_LABELS, categoryHref, formatDate, formatCount } from "@/lib/utils";
+
+type Props = { params: Promise<{ slug: string }> };
+
+export function generateStaticParams() {
+  return posts.map((p) => ({ slug: p.slug }));
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params;
+  const post = getPostBySlug(slug);
+  if (!post) return { title: "Post not found" };
+  const url = `/post/${post.slug}`;
+  const image = `/api/og?slug=${encodeURIComponent(post.slug)}`;
+  return {
+    title: post.title,
+    description: post.excerpt,
+    alternates: { canonical: url },
+    openGraph: {
+      title: post.title,
+      description: post.excerpt,
+      url,
+      type: "article",
+      siteName: "Sensational Media",
+      publishedTime: post.publishedAt,
+      authors: [post.author],
+      images: [{ url: image, width: 1200, height: 630, alt: post.title }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: post.title,
+      description: post.excerpt,
+      images: [image],
+    },
+  };
+}
+
+
+export default async function PostPage({ params }: Props) {
+  const { slug } = await params;
+  const post = getPostBySlug(slug);
+  if (!post) notFound();
+  const related = getRelatedPosts(post, 3);
+
+  return (
+    <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-4xl">
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-sm text-zinc-500">
+          <Link href="/" className="hover:text-[#E11D2A]">Home</Link>
+          <span aria-hidden="true">/</span>
+          <Link href={categoryHref(post.category)} className="hover:text-[#E11D2A]">
+            {CATEGORY_LABELS[post.category]}
+          </Link>
+          <span aria-hidden="true">/</span>
+          <span className="truncate text-zinc-700">{post.title}</span>
+        </nav>
+
+        <header className="mt-5">
+          <Link
+            href={categoryHref(post.category)}
+            className="inline-flex rounded-full bg-[#E11D2A] px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-white"
+          >
+            {CATEGORY_LABELS[post.category]}
+          </Link>
+          <h1 className="mt-4 text-3xl font-black leading-tight tracking-tight text-zinc-950 sm:text-5xl">
+            {post.title}
+          </h1>
+          <p className="mt-4 max-w-3xl text-lg leading-8 text-zinc-600">{post.excerpt}</p>
+          <div className="mt-5 flex flex-wrap items-center gap-3 border-y border-black/8 py-4 text-sm text-zinc-600">
+            <span className="font-medium text-zinc-900">By {post.author}</span>
+            <span aria-hidden="true">•</span>
+            <time dateTime={post.publishedAt}>{formatDate(post.publishedAt)}</time>
+            <span aria-hidden="true">•</span>
+            <span>{post.readTimeMin} min read</span>
+            <span aria-hidden="true">•</span>
+            <span>{post.views.toLocaleString()} views</span>
+          </div>
+        </header>
+
+        <div className="mt-6">
+          <Gallery images={post.gallery.length ? post.gallery : [{ url: post.coverImage, alt: post.title }]} title={post.title} />
+        </div>
+
+        <PostEngagement
+          slug={post.slug}
+          title={post.title}
+          initialViews={post.views}
+          initialLikes={post.likes}
+          initialComments={post.comments}
+          commentMode={post.commentMode}
+        />
+
+        <div className="mt-4 rounded-2xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-6 text-center text-xs font-medium uppercase tracking-wider text-zinc-400">
+          AdSense slot — Top (loads after approval)
+        </div>
+
+        <article className="mt-8 space-y-5 text-[17px] leading-8 text-zinc-800">
+          {post.body.map((para, i) => (
+            <p key={i}>{para}</p>
+          ))}
+        </article>
+
+        <div className="mt-8 rounded-2xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-6 text-center text-xs font-medium uppercase tracking-wider text-zinc-400">
+          AdSense slot — Mid
+        </div>
+
+        <div className="mt-8 rounded-2xl bg-[#FFF8F8] p-5">
+          <p className="text-sm font-semibold text-zinc-900">Enjoying this gist?</p>
+          <p className="mt-1 text-sm text-zinc-600">Share it with your people on WhatsApp — it helps Sensational Media grow.</p>
+          <div className="mt-4">
+            <ShareBar title={post.title} slug={post.slug} />
+          </div>
+        </div>
+
+        <div className="mt-8 rounded-2xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-6 text-center text-xs font-medium uppercase tracking-wider text-zinc-400">
+          AdSense slot — Bottom
+        </div>
+      </div>
+
+      {related.length > 0 && (
+        <section className="mx-auto mt-14 max-w-7xl">
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E11D2A]">More like this</p>
+              <h2 className="mt-2 text-2xl font-black tracking-tight text-zinc-950">Related Gist</h2>
+            </div>
+            <Link href={categoryHref(post.category)} className="text-sm font-semibold text-[#E11D2A] hover:text-[#B8121D]">
+              More {CATEGORY_LABELS[post.category]} →
+            </Link>
+          </div>
+          <div className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+            {related.map((p) => (
+              <PostCard key={p.id} post={p} />
+            ))}
+          </div>
+        </section>
+      )}
+    </main>
+  );
+}
