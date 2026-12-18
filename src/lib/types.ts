@@ -20,6 +20,7 @@ export type Post = {
   publishedAt: string;
   views: number;
   likes: number;
+  commentCount?: number;
   comments: Comment[];
 };
 

@@ -32,7 +32,9 @@ export function PostCard({ post }: { post: Post }) {
         <p className="mt-2 line-clamp-3 text-sm leading-6 text-zinc-600">{post.excerpt}</p>
         <div className="mt-4 flex items-center justify-between text-xs text-zinc-500">
           <span>By {post.author}</span>
-          <span>{post.comments.filter((c) => c.status === "approved").length} comments</span>
+          <span>
+            {post.commentCount ?? post.comments.filter((c) => c.status === "approved").length} comments
+          </span>
         </div>
       </div>
     </article>

@@ -82,6 +82,12 @@ function toPost(row: ApiRow): Post {
     publishedAt: text(row.publishedAt, new Date().toISOString()),
     views: typeof row.views === "number" ? row.views : 0,
     likes: typeof row.likes === "number" ? row.likes : 0,
+    commentCount:
+      typeof row.commentCount === "number"
+        ? row.commentCount
+        : Array.isArray(row.comments)
+          ? row.comments.length
+          : 0,
     comments: Array.isArray(row.comments) ? row.comments.map((c) => toComment(c as ApiRow)) : [],
   };
 }
