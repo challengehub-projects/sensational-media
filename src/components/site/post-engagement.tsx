@@ -14,6 +14,12 @@ type Props = {
   commentMode: CommentMode;
 };
 
+type Feedback = {
+  kind: "error" | "success" | "info";
+  title: string;
+  message: string;
+};
+
 function IconHeart({ filled, className = "h-5 w-5" }: { filled?: boolean; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -67,11 +73,26 @@ function IconTrash() {
     </svg>
   );
 }
+function IconAlert() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+      <path d="M12 3 2.5 20h19L12 3Z" strokeLinejoin="round" />
+      <path d="M12 9v5" strokeLinecap="round" />
+      <circle cx="12" cy="17.2" r="0.9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+function IconCheck() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="m5 13 4.5 4.5L19 7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 function countComments(items: Comment[]): number {
   let total = 0;
   for (const c of items) {
-    if (c.status !== "approved") continue;
     total += 1;
     if (c.replies?.length) total += countComments(c.replies);
   }
@@ -135,12 +156,16 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   const [editBody, setEditBody] = useState("");
   const [commentBusyId, setCommentBusyId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; authorName: string } | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [copied, setCopied] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   // per-comment local likes (demo)
   const [likedComments, setLikedComments] = useState<Record<string, boolean>>({});
   const likedCommentsRef = useRef<Record<string, boolean>>({});
+
+  function showFeedback(kind: Feedback["kind"], title: string, message: string) {
+    setFeedback({ kind, title, message });
+  }
 
   const totalComments = useMemo(() => countComments(comments), [comments]);
   const replyingToName = useMemo(() => (replyTo ? findAuthor(comments, replyTo) : null), [replyTo, comments]);
@@ -215,7 +240,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   async function toggleLike() {
     if (likeBusy) return;
     if (!deviceId) {
-      setNotice("Your browser is still getting ready. Try again in a second.");
+      showFeedback("error", "Hold on", "Your browser is still getting ready. Try again in a second.");
       return;
     }
     const next = !likedRef.current;
@@ -227,7 +252,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
       setLikesCount(result.likes);
       window.localStorage.setItem(`dsm_like_${slug}`, result.liked ? "1" : "0");
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "Could not save your like.");
+      showFeedback("error", "Like not saved", err instanceof Error ? err.message : "Could not save your like.");
     } finally {
       setLikeBusy(false);
     }
@@ -283,7 +308,6 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   function startReply(commentId: string) {
     setReplyTo(commentId);
     setEditingId(null);
-    setNotice(null);
     setTimeout(() => textareaRef.current?.focus(), 0);
   }
 
@@ -291,18 +315,17 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     setEditingId(comment.id);
     setEditBody(comment.body);
     setReplyTo(null);
-    setNotice(null);
   }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = body.trim();
     if (trimmed.length < 3) {
-      setNotice("Write a real comment first.");
+      showFeedback("error", "Empty comment", "Write a real comment first.");
       return;
     }
     if (!deviceId) {
-      setNotice("Your browser is still getting ready. Try again in a second.");
+      showFeedback("error", "Hold on", "Your browser is still getting ready. Try again in a second.");
       return;
     }
     setCommentBusyId("new");
@@ -316,15 +339,19 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
       const next: Comment = { ...created, mine: true, replies: [] };
       if (replyTo) {
         setComments((prev) => addReply(prev, replyTo, next));
-        setNotice(`Reply posted${replyingToName ? ` to ${replyingToName}` : ""} — waiting for approval.`);
+        showFeedback(
+          "success",
+          "Reply posted",
+          `${replyingToName ? `Your reply to ${replyingToName} is ` : "Your reply is "}waiting for approval.`,
+        );
       } else {
         setComments((prev) => [next, ...prev]);
-        setNotice("Comment posted — waiting for approval.");
+        showFeedback("success", "Comment posted", "Your comment is waiting for approval.");
       }
       setBody("");
       setReplyTo(null);
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "Could not post your comment.");
+      showFeedback("error", "Comment not posted", err instanceof Error ? err.message : "Could not post your comment.");
     } finally {
       setCommentBusyId(null);
     }
@@ -333,7 +360,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   async function saveEdit(id: string) {
     const trimmed = editBody.trim();
     if (trimmed.length < 3) {
-      setNotice("Write a real comment first.");
+      showFeedback("error", "Empty comment", "Write a real comment first.");
       return;
     }
     setCommentBusyId(id);
@@ -344,9 +371,9 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
       );
       setEditingId(null);
       setEditBody("");
-      setNotice("Edit sent — it will show again after approval.");
+      showFeedback("success", "Edit sent", "Your edit will show again after approval.");
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "Could not edit your comment.");
+      showFeedback("error", "Edit not saved", err instanceof Error ? err.message : "Could not edit your comment.");
     } finally {
       setCommentBusyId(null);
     }
@@ -354,7 +381,6 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
 
   function requestDelete(comment: Comment) {
     setDeleteTarget({ id: comment.id, authorName: comment.authorName });
-    setNotice(null);
   }
 
   async function confirmDelete() {
@@ -365,9 +391,9 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
       await engagementApi.deleteComment(id, deviceId);
       setComments((prev) => removeCommentTree(prev, id));
       setDeleteTarget(null);
-      setNotice("Comment deleted.");
+      showFeedback("success", "Comment deleted", "Your comment has been removed.");
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : "Could not delete your comment.");
+      showFeedback("error", "Delete failed", err instanceof Error ? err.message : "Could not delete your comment.");
     } finally {
       setCommentBusyId(null);
     }
@@ -417,8 +443,6 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
           <span>{formatCount(viewsCount)} views</span>
         </div>
       </div>
-      {notice && !open && <p className="mt-2 text-xs text-red-600">{notice}</p>}
-
       <section className="mt-6 rounded-2xl border border-black/8 bg-white p-5">
         <div className="flex items-center justify-between gap-4">
           <div>
@@ -426,6 +450,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
             <h2 className="mt-1 text-lg font-black tracking-tight text-zinc-950">
               {totalComments === 0 ? "Join the conversation" : `${totalComments} comment${totalComments === 1 ? "" : "s"}`}
             </h2>
+            {commentsLoading && <p className="mt-1 text-xs font-semibold text-[#8A6508]">Refreshing comments…</p>}
           </div>
           <button
             type="button"
@@ -437,7 +462,12 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
           </button>
         </div>
 
-        {preview.length === 0 ? (
+        {commentsLoading ? (
+          <div className="mt-4 space-y-2">
+            <div className="h-16 animate-pulse rounded-xl bg-zinc-100" />
+            <div className="h-16 animate-pulse rounded-xl bg-zinc-100" />
+          </div>
+        ) : preview.length === 0 ? (
           <p className="mt-4 text-sm leading-6 text-zinc-600">No comments yet. Be the first to share your take.</p>
         ) : (
           <div className="mt-4 space-y-3">
@@ -603,7 +633,6 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                       {replyTo ? "Reply" : "Post"}
                     </button>
                   </div>
-                  {notice && <p className="text-xs text-zinc-600">{notice}</p>}
                 </form>
               </div>
             )}
@@ -653,6 +682,52 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                 {commentBusyId === deleteTarget.id ? "Deleting…" : "Delete comment"}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {feedback && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center px-4"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="feedback-title"
+          aria-describedby="feedback-message"
+        >
+          <button
+            type="button"
+            aria-label="Close message"
+            onClick={() => setFeedback(null)}
+            className="absolute inset-0 bg-black/55 backdrop-blur-sm"
+          />
+          <div className="relative w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl">
+            <div
+              className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full ${
+                feedback.kind === "error"
+                  ? "bg-red-50 text-red-600"
+                  : feedback.kind === "success"
+                    ? "bg-emerald-50 text-emerald-600"
+                    : "bg-[#FFF4D6] text-[#8A6508]"
+              }`}
+            >
+              {feedback.kind === "error" ? <IconAlert /> : <IconCheck />}
+            </div>
+            <h3 id="feedback-title" className="mt-4 text-center text-lg font-black tracking-tight text-zinc-950">
+              {feedback.title}
+            </h3>
+            <p id="feedback-message" className="mt-2 text-center text-sm leading-6 text-zinc-500">
+              {feedback.message}
+            </p>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => setFeedback(null)}
+              className={`mt-6 w-full rounded-full px-4 py-3 text-sm font-bold text-white transition ${
+                feedback.kind === "error" ? "bg-red-600 hover:bg-red-700" : "bg-[#C99700] hover:bg-[#B38600]"
+              }`}
+            >
+              Got it
+            </button>
           </div>
         </div>
       )}
