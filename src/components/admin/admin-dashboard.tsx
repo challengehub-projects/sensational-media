@@ -20,11 +20,14 @@ const CATEGORIES = Object.keys(CATEGORY_LABELS) as Category[];
 const DEFAULT_COVER =
   "https://images.unsplash.com/photo-1523580494863-6f3031224c94?auto=format&fit=crop&w=1200&q=80";
 
+type PendingImage = { file: File; preview: string };
+
 type FormState = {
   title: string;
   category: Category;
   story: string;
   coverImage: string;
+  gallery: { url: string; alt: string }[];
   tags: string;
   author: string;
   status: "draft" | "published";
@@ -37,6 +40,7 @@ const EMPTY_FORM: FormState = {
   category: "futo-gist",
   story: "",
   coverImage: DEFAULT_COVER,
+  gallery: [],
   tags: "",
   author: "DE SENSATIONAL MEDIA",
   status: "published",
@@ -72,7 +76,7 @@ function buildPayload(form: FormState, status: FormState["status"]): PostPayload
     commentMode: form.commentMode,
     pinnedHero: form.pinnedHero,
     coverImage: form.coverImage.trim() || DEFAULT_COVER,
-    gallery: [],
+    gallery: form.gallery,
     tags: form.tags
       .split(",")
       .map((t) => t.trim())
@@ -89,6 +93,7 @@ export function AdminDashboard() {
   const [email, setEmail] = useState("admin@sensationalmedia.ng");
   const [password, setPassword] = useState("");
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [posts, setPosts] = useState<AdminPost[]>([]);
   const [comments, setComments] = useState<PendingComment[]>([]);
@@ -99,6 +104,7 @@ export function AdminDashboard() {
   const [timerStarted, setTimerStarted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [postFilter, setPostFilter] = useState<"all" | "published" | "draft">("all");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -165,11 +171,74 @@ export function AdminDashboard() {
     setNotice("Logged out.");
   }
 
+  function clearPendingImages() {
+    pendingImages.forEach((p) => URL.revokeObjectURL(p.preview));
+    setPendingImages([]);
+  }
+
   function resetForm() {
+    clearPendingImages();
     setForm(EMPTY_FORM);
     setEditingId(null);
     setSeconds(30);
     setTimerStarted(false);
+  }
+
+  function selectImages(files: FileList | null) {
+    if (!files?.length) return;
+    clearPendingImages();
+    setPendingImages(
+      Array.from(files).map((file) => ({ file, preview: URL.createObjectURL(file) })),
+    );
+    setNotice("Preview the images first, then choose Upload as cover or Add to gallery.");
+    setError("");
+  }
+
+  function removePending(index: number) {
+    setPendingImages((list) => {
+      const item = list[index];
+      if (item) URL.revokeObjectURL(item.preview);
+      return list.filter((_, i) => i !== index);
+    });
+  }
+
+  async function uploadPending(mode: "cover" | "gallery") {
+    if (!pendingImages.length) return;
+    setBusy(true);
+    setError("");
+    try {
+      const urls = await adminApi.uploadImages(pendingImages.map((p) => p.file));
+      if (mode === "cover") {
+        setForm((f) => ({ ...f, coverImage: urls[0] }));
+        setNotice("Cover image updated.");
+      } else {
+        setForm((f) => ({
+          ...f,
+          gallery: [
+            ...f.gallery,
+            ...urls.map((url, i) => ({
+              url,
+              alt: pendingImages[i]?.file.name.replace(/\.[^.]+$/, "") || "Gallery image",
+            })),
+          ],
+        }));
+        setNotice(`${urls.length} image${urls.length === 1 ? "" : "s"} added to gallery.`);
+      }
+      clearPendingImages();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function setGalleryCover(url: string) {
+    setForm((f) => ({ ...f, coverImage: url }));
+    setNotice("Gallery image set as cover.");
+  }
+
+  function removeGallery(url: string) {
+    setForm((f) => ({ ...f, gallery: f.gallery.filter((g) => g.url !== url) }));
   }
 
   async function save(status: FormState["status"]) {
@@ -198,27 +267,14 @@ export function AdminDashboard() {
     }
   }
 
-  async function upload(file: File | undefined) {
-    if (!file) return;
-    setBusy(true);
-    setError("");
-    try {
-      const url = await adminApi.uploadImage(file);
-      setForm((f) => ({ ...f, coverImage: url }));
-      setNotice("Image uploaded to Cloudinary.");
-    } catch (err) {
-      setError(message(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function editPost(post: AdminPost) {
+    clearPendingImages();
     setForm({
       title: post.title,
       category: post.category,
       story: post.body.join("\n\n"),
       coverImage: post.coverImage,
+      gallery: post.gallery ?? [],
       tags: post.tags.join(", "),
       author: post.author,
       status: post.status,
@@ -304,6 +360,8 @@ export function AdminDashboard() {
       setError(message(err));
     }
   }
+
+  const visiblePosts = postFilter === "all" ? posts : posts.filter((p) => p.status === postFilter);
 
   if (!ready) {
     return <main className="mx-auto max-w-6xl px-4 py-16 text-center text-zinc-500">Loading admin studio…</main>;
@@ -518,23 +576,119 @@ export function AdminDashboard() {
                 </label>
               </div>
 
-              <details className="rounded-2xl border border-black/8 bg-zinc-50 p-4">
-                <summary className="cursor-pointer text-sm font-semibold text-zinc-800">Cover image & options</summary>
+              <details open className="rounded-2xl border border-black/8 bg-zinc-50 p-4">
+                <summary className="cursor-pointer text-sm font-semibold text-zinc-800">
+                  Cover image, gallery & options
+                </summary>
                 <div className="mt-4 space-y-4">
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => {
-                      void upload(e.target.files?.[0]);
-                    }}
-                    className="block w-full text-xs text-zinc-600 file:mr-3 file:rounded-full file:border-0 file:bg-[#C99700] file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white"
-                  />
-                  <input
-                    className={inputClass}
-                    placeholder="Or paste an image URL"
-                    value={form.coverImage}
-                    onChange={(e) => setForm((f) => ({ ...f, coverImage: e.target.value }))}
-                  />
+                  <div>
+                    <p className="mb-2 text-xs font-semibold text-zinc-600">
+                      Choose image(s) — preview first, nothing uploads until you confirm.
+                    </p>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={(e) => selectImages(e.target.files)}
+                      className="block w-full text-xs text-zinc-600 file:mr-3 file:rounded-full file:border-0 file:bg-[#C99700] file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white"
+                    />
+                  </div>
+
+                  {pendingImages.length > 0 && (
+                    <div className="rounded-2xl border border-[#C99700]/30 bg-white p-3">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#A67F00]">
+                        {pendingImages.length} image{pendingImages.length === 1 ? "" : "s"} ready — check before uploading
+                      </p>
+                      <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
+                        {pendingImages.map((item, index) => (
+                          <div key={item.preview} className="group relative">
+                            <div
+                              className="aspect-square rounded-xl bg-cover bg-center"
+                              style={{ backgroundImage: `url(${item.preview})` }}
+                              title={item.file.name}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => removePending(index)}
+                              className="absolute right-1 top-1 rounded-full bg-black/70 px-2 py-0.5 text-xs font-bold text-white"
+                              aria-label={`Remove ${item.file.name}`}
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          className={btnPrimary}
+                          disabled={busy}
+                          onClick={() => void uploadPending("cover")}
+                        >
+                          Upload as cover
+                        </button>
+                        <button
+                          type="button"
+                          className={btnGhost}
+                          disabled={busy}
+                          onClick={() => void uploadPending("gallery")}
+                        >
+                          Add to gallery
+                        </button>
+                        <button type="button" className={btnGhost} onClick={clearPendingImages} disabled={busy}>
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-semibold text-zinc-600">Or paste a cover image URL</span>
+                    <input
+                      className={inputClass}
+                      placeholder="https://..."
+                      value={form.coverImage}
+                      onChange={(e) => setForm((f) => ({ ...f, coverImage: e.target.value }))}
+                    />
+                  </label>
+
+                  <div>
+                    <p className="mb-2 text-xs font-semibold text-zinc-600">
+                      Gallery ({form.gallery.length}) — set any image as the cover or remove it.
+                    </p>
+                    {form.gallery.length === 0 ? (
+                      <p className="text-xs text-zinc-400">No gallery images yet. Upload some above.</p>
+                    ) : (
+                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                        {form.gallery.map((item) => (
+                          <div key={item.url} className="relative">
+                            <div
+                              className="aspect-square rounded-xl bg-cover bg-center"
+                              style={{ backgroundImage: `url(${item.url})` }}
+                              title={item.alt}
+                            />
+                            <div className="mt-1 flex gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setGalleryCover(item.url)}
+                                className="flex-1 rounded-lg bg-[#0B0B0B] px-1 py-1 text-[10px] font-bold text-white"
+                              >
+                                Cover
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removeGallery(item.url)}
+                                className="rounded-lg bg-red-50 px-2 py-1 text-[10px] font-bold text-red-700"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
                   <div className="flex flex-wrap items-center gap-4">
                     <label className="flex items-center gap-2 text-sm text-zinc-700">
                       <input
@@ -615,13 +769,39 @@ export function AdminDashboard() {
 
       {tab === "posts" && (
         <section className="mt-7 rounded-3xl border border-black/10 bg-white p-5 sm:p-7">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-xl font-black tracking-tight text-zinc-950">All posts</h2>
-            {loading && <span className="text-xs text-zinc-400">Loading…</span>}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl font-black tracking-tight text-zinc-950">Posts</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  ["all", "All", posts.length],
+                  ["published", "Published", posts.filter((p) => p.status === "published").length],
+                  ["draft", "Drafts", posts.filter((p) => p.status === "draft").length],
+                ] as const
+              ).map(([id, label, count]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setPostFilter(id)}
+                  className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                    postFilter === id ? "bg-[#C99700] text-white" : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
+                  }`}
+                >
+                  {label} ({count})
+                </button>
+              ))}
+              {loading && <span className="text-xs text-zinc-400">Loading…</span>}
+            </div>
           </div>
           <div className="mt-5 space-y-3">
-            {posts.length === 0 && <p className="text-sm text-zinc-500">No posts yet. Drop your first gist.</p>}
-            {posts.map((p) => (
+            {visiblePosts.length === 0 && (
+              <p className="text-sm text-zinc-500">
+                {postFilter === "draft"
+                  ? "No drafts. Use “Save draft” in Quick Post to keep one here."
+                  : "No posts here yet. Drop your first gist."}
+              </p>
+            )}
+            {visiblePosts.map((p) => (
               <article key={p.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-black/8 p-4">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -645,9 +825,15 @@ export function AdminDashboard() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Link href={`/post/${p.slug}`} className={btnGhost} target="_blank">
-                    View
-                  </Link>
+                  {p.status === "published" ? (
+                    <Link href={`/post/${p.slug}`} className={btnGhost} target="_blank">
+                      View
+                    </Link>
+                  ) : (
+                    <span className="inline-flex cursor-not-allowed items-center rounded-full border border-black/10 bg-zinc-50 px-4 py-2 text-sm font-semibold text-zinc-400">
+                      Not live
+                    </span>
+                  )}
                   <button className={btnGhost} onClick={() => editPost(p)}>
                     Edit
                   </button>

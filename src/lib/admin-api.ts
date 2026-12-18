@@ -168,35 +168,43 @@ export const adminApi = {
     return request<{ cleared: boolean }>("/api/admin/cache/clear", { method: "POST" });
   },
 
-  async uploadImage(file: File): Promise<string> {
-    const sig = await request<{
-      provider: "cloudinary";
-      cloudName: string;
-      apiKey: string;
-      timestamp: string;
-      folder: string;
-      signature: string;
-      uploadUrl: string;
-    }>("/api/uploads/presign", {
-      method: "POST",
-      body: JSON.stringify({ filename: file.name, contentType: file.type }),
-    });
+  uploadImages(files: File[]): Promise<string[]> {
+    return Promise.all(files.map((file) => uploadOneImage(file)));
+  },
 
-    const form = new FormData();
-    form.append("api_key", sig.apiKey);
-    form.append("timestamp", sig.timestamp);
-    form.append("folder", sig.folder);
-    form.append("signature", sig.signature);
-    form.append("file", file);
-
-    const res = await fetch(sig.uploadUrl, { method: "POST", body: form });
-    const data = (await res.json().catch(() => ({}))) as {
-      secure_url?: string;
-      error?: { message?: string };
-    };
-    if (!res.ok || !data.secure_url) {
-      throw new Error(data.error?.message || "Image upload failed");
-    }
-    return data.secure_url;
+  uploadImage(file: File): Promise<string> {
+    return uploadOneImage(file);
   },
 };
+
+async function uploadOneImage(file: File): Promise<string> {
+  const sig = await request<{
+    provider: "cloudinary";
+    cloudName: string;
+    apiKey: string;
+    timestamp: string;
+    folder: string;
+    signature: string;
+    uploadUrl: string;
+  }>("/api/uploads/presign", {
+    method: "POST",
+    body: JSON.stringify({ filename: file.name, contentType: file.type }),
+  });
+
+  const form = new FormData();
+  form.append("api_key", sig.apiKey);
+  form.append("timestamp", sig.timestamp);
+  form.append("folder", sig.folder);
+  form.append("signature", sig.signature);
+  form.append("file", file);
+
+  const res = await fetch(sig.uploadUrl, { method: "POST", body: form });
+  const data = (await res.json().catch(() => ({}))) as {
+    secure_url?: string;
+    error?: { message?: string };
+  };
+  if (!res.ok || !data.secure_url) {
+    throw new Error(data.error?.message || "Image upload failed");
+  }
+  return data.secure_url;
+}
