@@ -14,7 +14,7 @@ import {
 import { CATEGORY_LABELS, formatDate } from "@/lib/utils";
 import type { Category } from "@/lib/types";
 
-type Tab = "compose" | "posts" | "comments" | "subscribers" | "push";
+type Tab = "compose" | "posts" | "drafts" | "comments" | "subscribers" | "push";
 
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as Category[];
 const DEFAULT_COVER =
@@ -56,8 +56,61 @@ const btnGhost =
   "inline-flex items-center justify-center rounded-full border border-black/10 bg-white px-4 py-2 text-sm font-semibold text-zinc-700 transition hover:border-[#C99700] hover:text-[#A67F00] disabled:opacity-50";
 
 function message(err: unknown) {
-  return err instanceof Error ? err.message : "Something went wrong";
+  if (err instanceof Error) return err.message;
+  if (typeof err === "string") return err;
+  return "Something went wrong";
 }
+
+type Toast = { id: number; kind: "success" | "error" | "info"; message: string };
+
+function ToastStack({ items, onDismiss }: { items: Toast[]; onDismiss: (id: number) => void }) {
+  if (!items.length) return null;
+  return (
+    <div className="pointer-events-none fixed right-4 top-4 z-50 flex w-[min(92vw,24rem)] flex-col gap-2">
+      {items.map((t) => {
+        const tone =
+          t.kind === "success"
+            ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+            : t.kind === "error"
+              ? "border-red-300 bg-red-50 text-red-900"
+              : "border-amber-300 bg-amber-50 text-amber-900";
+        const icon = t.kind === "success" ? "✓" : t.kind === "error" ? "!" : "i";
+        const iconTone =
+          t.kind === "success"
+            ? "bg-emerald-600 text-white"
+            : t.kind === "error"
+              ? "bg-red-600 text-white"
+              : "bg-amber-600 text-white";
+        return (
+          <div
+            key={t.id}
+            role="status"
+            className={`pointer-events-auto flex items-start gap-3 rounded-2xl border p-4 shadow-lg ${tone}`}
+          >
+            <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-black ${iconTone}`}>
+              {icon}
+            </span>
+            <p className="flex-1 text-sm font-semibold leading-6">{t.message}</p>
+            <button
+              type="button"
+              onClick={() => onDismiss(t.id)}
+              className="shrink-0 rounded-full px-2 text-lg leading-none text-current opacity-50 hover:opacity-100"
+              aria-label="Dismiss notification"
+            >
+              ×
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function isCloudinaryUrl(url: string) {
+  return url.includes("res.cloudinary.com/") && url.includes("/image/upload/");
+}
+
+let nextToastId = 1;
 
 function buildPayload(form: FormState, status: FormState["status"]): PostPayload {
   const paragraphs = form.story
@@ -94,6 +147,8 @@ export function AdminDashboard() {
   const [password, setPassword] = useState("");
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
+  const [pendingDeletes, setPendingDeletes] = useState<string[]>([]);
+  const [toasts, setToasts] = useState<Toast[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [posts, setPosts] = useState<AdminPost[]>([]);
   const [comments, setComments] = useState<PendingComment[]>([]);
@@ -108,11 +163,53 @@ export function AdminDashboard() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  useEffect(() => {
-    queueMicrotask(() => {
-      setSession(getAdminToken());
-      setReady(true);
-    });
+  const pushToast = useCallback((kind: Toast["kind"], text: string) => {
+    const id = nextToastId++;
+    setToasts((list) => [...list, { id, kind, message: text }]);
+    window.setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), 5500);
+  }, []);
+
+  const notify = useCallback(
+    (text: string, kind: Toast["kind"] = "success") => {
+      setNotice(text);
+      setError("");
+      pushToast(kind, text);
+    },
+    [pushToast],
+  );
+
+  const flag = useCallback(
+    (err: unknown) => {
+      const text = message(err);
+      setError(text);
+      setNotice("");
+      pushToast("error", text);
+    },
+    [pushToast],
+  );
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((list) => list.filter((t) => t.id !== id));
+  }, []);
+
+  const queueDelete = useCallback((url: string) => {
+    if (!isCloudinaryUrl(url)) return;
+    setPendingDeletes((list) => (list.includes(url) ? list : [...list, url]));
+  }, []);
+
+  const flushDeletes = useCallback(async () => {
+    if (!pendingDeletes.length) return { deleted: 0, failed: 0 };
+    const results = await Promise.allSettled(pendingDeletes.map((url) => adminApi.deleteImage(url)));
+    const failedUrls = pendingDeletes.filter((_, i) => results[i]?.status === "rejected");
+    setPendingDeletes(failedUrls);
+    return { deleted: results.length - failedUrls.length, failed: failedUrls.length };
+  }, [pendingDeletes]);
+
+  const removeImages = useCallback(async (urls: string[]) => {
+    const clean = Array.from(new Set(urls.filter(isCloudinaryUrl)));
+    if (!clean.length) return 0;
+    const results = await Promise.allSettled(clean.map((url) => adminApi.deleteImage(url)));
+    return results.filter((r) => r.status === "fulfilled").length;
   }, []);
 
   const load = useCallback(async () => {
@@ -130,10 +227,17 @@ export function AdminDashboard() {
       setSubscribers(subData.items);
       setCache(cacheData);
     } catch (err) {
-      setError(message(err));
+      flag(err);
     } finally {
       setLoading(false);
     }
+  }, [flag]);
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      setSession(getAdminToken());
+      setReady(true);
+    });
   }, []);
 
   useEffect(() => {
@@ -157,9 +261,9 @@ export function AdminDashboard() {
       const result = await adminApi.login(email, password);
       setAdminToken(result.token);
       setSession(result.token);
-      setNotice("Welcome back. You’re in the admin studio.");
+      notify("Welcome back. You’re in the admin studio.");
     } catch (err) {
-      setError(message(err));
+      flag(err);
     } finally {
       setBusy(false);
     }
@@ -168,7 +272,7 @@ export function AdminDashboard() {
   function logout() {
     setAdminToken(null);
     setSession(null);
-    setNotice("Logged out.");
+    notify("Logged out.", "info");
   }
 
   function clearPendingImages() {
@@ -178,6 +282,7 @@ export function AdminDashboard() {
 
   function resetForm() {
     clearPendingImages();
+    setPendingDeletes([]);
     setForm(EMPTY_FORM);
     setEditingId(null);
     setSeconds(30);
@@ -190,8 +295,7 @@ export function AdminDashboard() {
     setPendingImages(
       Array.from(files).map((file) => ({ file, preview: URL.createObjectURL(file) })),
     );
-    setNotice("Preview the images first, then choose Upload as cover or Add to gallery.");
-    setError("");
+    notify("Preview the images first, then choose Upload as cover or Add to gallery.", "info");
   }
 
   function removePending(index: number) {
@@ -209,8 +313,11 @@ export function AdminDashboard() {
     try {
       const urls = await adminApi.uploadImages(pendingImages.map((p) => p.file));
       if (mode === "cover") {
+        if (isCloudinaryUrl(form.coverImage) && !form.gallery.some((g) => g.url === form.coverImage)) {
+          queueDelete(form.coverImage);
+        }
         setForm((f) => ({ ...f, coverImage: urls[0] }));
-        setNotice("Cover image updated.");
+        notify("Cover image updated. The old cover will be removed when you save.", "info");
       } else {
         setForm((f) => ({
           ...f,
@@ -222,28 +329,42 @@ export function AdminDashboard() {
             })),
           ],
         }));
-        setNotice(`${urls.length} image${urls.length === 1 ? "" : "s"} added to gallery.`);
+        notify(`${urls.length} image${urls.length === 1 ? "" : "s"} added to the gallery.`);
       }
       clearPendingImages();
     } catch (err) {
-      setError(message(err));
+      flag(err);
     } finally {
       setBusy(false);
     }
   }
 
   function setGalleryCover(url: string) {
+    if (form.coverImage === url) return;
+    if (isCloudinaryUrl(form.coverImage) && !form.gallery.some((g) => g.url === form.coverImage)) {
+      queueDelete(form.coverImage);
+    }
     setForm((f) => ({ ...f, coverImage: url }));
-    setNotice("Gallery image set as cover.");
+    notify("Gallery image is now the cover. The old cover will be removed when you save.", "info");
   }
 
-  function removeGallery(url: string) {
-    setForm((f) => ({ ...f, gallery: f.gallery.filter((g) => g.url !== url) }));
+  function removeGallery(item: { url: string; alt: string }) {
+    if (!window.confirm(`Remove “${item.alt || "this image"}” from the gallery?`)) return;
+    queueDelete(item.url);
+    setForm((f) => {
+      const gallery = f.gallery.filter((g) => g.url !== item.url);
+      return {
+        ...f,
+        gallery,
+        coverImage: f.coverImage === item.url ? gallery[0]?.url || DEFAULT_COVER : f.coverImage,
+      };
+    });
+    notify("Image removed. It will be deleted from Cloudinary when you save.", "info");
   }
 
   async function save(status: FormState["status"]) {
     if (!form.title.trim() || !form.story.trim()) {
-      setError("Add a title and a short story — that’s all you need.");
+      flag("Add a title and a short story — that’s all you need.");
       return;
     }
     setBusy(true);
@@ -253,15 +374,25 @@ export function AdminDashboard() {
       const payload = buildPayload(form, status);
       if (editingId) {
         await adminApi.updatePost(editingId, payload);
-        setNotice("Post updated and live.");
       } else {
         await adminApi.createPost(payload);
-        setNotice(status === "published" ? "Published. Your gist is live!" : "Draft saved.");
       }
+      const cleanup = await flushDeletes();
+      const base = editingId
+        ? "Post updated."
+        : status === "published"
+          ? "Published. Your gist is live!"
+          : "Draft saved. Find it in the Drafts tab.";
+      const cleanupNote = cleanup.failed
+        ? ` ${cleanup.failed} old image(s) could not be removed — check the Cloudinary secret.`
+        : cleanup.deleted
+          ? ` Removed ${cleanup.deleted} old image${cleanup.deleted === 1 ? "" : "s"} from Cloudinary.`
+          : "";
       resetForm();
       await load();
+      notify(base + cleanupNote, cleanup.failed ? "info" : "success");
     } catch (err) {
-      setError(message(err));
+      flag(err);
     } finally {
       setBusy(false);
     }
@@ -269,6 +400,7 @@ export function AdminDashboard() {
 
   function editPost(post: AdminPost) {
     clearPendingImages();
+    setPendingDeletes([]);
     setForm({
       title: post.title,
       category: post.category,
@@ -290,10 +422,22 @@ export function AdminDashboard() {
 
   async function toggleStatus(post: AdminPost) {
     try {
-      await adminApi.updatePost(post.id, { status: post.status === "published" ? "draft" : "published" });
+      const next = post.status === "published" ? "draft" : "published";
+      await adminApi.updatePost(post.id, { status: next });
       await load();
+      notify(next === "published" ? "Post published. It’s live on the site." : "Moved back to Drafts.", "info");
     } catch (err) {
-      setError(message(err));
+      flag(err);
+    }
+  }
+
+  async function publishDraft(post: AdminPost) {
+    try {
+      await adminApi.updatePost(post.id, { status: "published" });
+      await load();
+      notify("Draft published. It’s live on the site!");
+    } catch (err) {
+      flag(err);
     }
   }
 
@@ -301,19 +445,25 @@ export function AdminDashboard() {
     try {
       await adminApi.updatePost(post.id, { pinnedHero: !post.pinnedHero });
       await load();
+      notify(post.pinnedHero ? "Hero pin removed." : "Pinned as hero.", "info");
     } catch (err) {
-      setError(message(err));
+      flag(err);
     }
   }
 
   async function removePost(post: AdminPost) {
-    if (!window.confirm(`Delete “${post.title}”? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete “${post.title}”? This and its images cannot be undone.`)) return;
     try {
       await adminApi.deletePost(post.id);
+      const removed = await removeImages([post.coverImage, ...(post.gallery ?? []).map((g) => g.url)]);
       if (editingId === post.id) resetForm();
       await load();
+      notify(
+        `Post deleted.${removed ? ` ${removed} Cloudinary image${removed === 1 ? "" : "s"} removed.` : ""}`,
+        "info",
+      );
     } catch (err) {
-      setError(message(err));
+      flag(err);
     }
   }
 
@@ -321,8 +471,9 @@ export function AdminDashboard() {
     try {
       await adminApi.moderateComment(id, status);
       await load();
+      notify(status === "approved" ? "Comment approved." : "Comment rejected.", "info");
     } catch (err) {
-      setError(message(err));
+      flag(err);
     }
   }
 
@@ -331,8 +482,9 @@ export function AdminDashboard() {
     try {
       await adminApi.deleteComment(id);
       await load();
+      notify("Comment deleted.", "info");
     } catch (err) {
-      setError(message(err));
+      flag(err);
     }
   }
 
@@ -342,10 +494,10 @@ export function AdminDashboard() {
     setError("");
     try {
       const result = await adminApi.sendPush(push.title, push.body, push.url || undefined);
-      setNotice(`Push sent: ${result.successCount} delivered, ${result.failureCount} failed.`);
+      notify(`Push sent: ${result.successCount} delivered, ${result.failureCount} failed.`);
       setPush({ title: "", body: "", url: "" });
     } catch (err) {
-      setError(message(err));
+      flag(err);
     } finally {
       setBusy(false);
     }
@@ -355,13 +507,17 @@ export function AdminDashboard() {
     try {
       await adminApi.clearCache();
       await load();
-      setNotice("Cache cleared. Fresh data loaded.");
+      notify("Cache cleared. Fresh data loaded.");
     } catch (err) {
-      setError(message(err));
+      flag(err);
     }
   }
 
   const visiblePosts = postFilter === "all" ? posts : posts.filter((p) => p.status === postFilter);
+  const draftPosts = posts.filter((p) => p.status === "draft");
+  const lastPublished = posts
+    .filter((p) => p.status === "published")
+    .sort((a, b) => +new Date(b.publishedAt ?? 0) - +new Date(a.publishedAt ?? 0))[0];
 
   if (!ready) {
     return <main className="mx-auto max-w-6xl px-4 py-16 text-center text-zinc-500">Loading admin studio…</main>;
@@ -402,6 +558,7 @@ export function AdminDashboard() {
             If login is slow, the Render backend is likely waking from sleep — retry in a few seconds.
           </p>
         </div>
+        <ToastStack items={toasts} onDismiss={dismissToast} />
       </main>
     );
   }
@@ -409,6 +566,7 @@ export function AdminDashboard() {
   const tabs: { id: Tab; label: string; badge?: number }[] = [
     { id: "compose", label: "Quick Post" },
     { id: "posts", label: "Posts", badge: posts.length },
+    { id: "drafts", label: "Drafts", badge: draftPosts.length },
     { id: "comments", label: "Comments", badge: comments.length },
     { id: "subscribers", label: "Subscribers", badge: subscribers.length },
     { id: "push", label: "Push" },
@@ -416,6 +574,7 @@ export function AdminDashboard() {
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <ToastStack items={toasts} onDismiss={dismissToast} />
       <section className="overflow-hidden rounded-3xl bg-[#0B0B0B] px-6 py-7 text-white sm:px-9">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div>
@@ -653,39 +812,66 @@ export function AdminDashboard() {
                   </label>
 
                   <div>
-                    <p className="mb-2 text-xs font-semibold text-zinc-600">
-                      Gallery ({form.gallery.length}) — set any image as the cover or remove it.
+                    <p className="mb-1 text-xs font-semibold text-zinc-600">
+                      Saved gallery ({form.gallery.length})
+                    </p>
+                    <p className="mb-2 text-[11px] text-zinc-400">
+                      Tap <strong>Cover</strong> to make it the main image. Tap × to remove it.
                     </p>
                     {form.gallery.length === 0 ? (
-                      <p className="text-xs text-zinc-400">No gallery images yet. Upload some above.</p>
+                      <div className="rounded-xl border border-dashed border-black/15 px-4 py-5 text-center">
+                        <p className="text-sm font-semibold text-zinc-500">No gallery images yet</p>
+                        <p className="mt-1 text-xs text-zinc-400">Select images above, then tap “Add to gallery”.</p>
+                      </div>
                     ) : (
                       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                        {form.gallery.map((item) => (
-                          <div key={item.url} className="relative">
+                        {form.gallery.map((item) => {
+                          const isCover = form.coverImage === item.url;
+                          return (
                             <div
-                              className="aspect-square rounded-xl bg-cover bg-center"
-                              style={{ backgroundImage: `url(${item.url})` }}
-                              title={item.alt}
-                            />
-                            <div className="mt-1 flex gap-1">
-                              <button
-                                type="button"
-                                onClick={() => setGalleryCover(item.url)}
-                                className="flex-1 rounded-lg bg-[#0B0B0B] px-1 py-1 text-[10px] font-bold text-white"
-                              >
-                                Cover
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => removeGallery(item.url)}
-                                className="rounded-lg bg-red-50 px-2 py-1 text-[10px] font-bold text-red-700"
-                              >
-                                ×
-                              </button>
+                              key={item.url}
+                              className={`relative rounded-xl border-2 p-1 ${
+                                isCover ? "border-[#C99700] bg-[#FFF9E8]" : "border-transparent"
+                              }`}
+                            >
+                              <div
+                                className="aspect-square rounded-lg bg-cover bg-center"
+                                style={{ backgroundImage: `url(${item.url})` }}
+                                title={item.alt}
+                              />
+                              {isCover && (
+                                <span className="absolute left-2 top-2 rounded-full bg-[#C99700] px-2 py-0.5 text-[9px] font-black uppercase text-white">
+                                  Cover
+                                </span>
+                              )}
+                              <div className="mt-1 flex gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setGalleryCover(item.url)}
+                                  disabled={isCover}
+                                  className="flex-1 rounded-lg bg-[#0B0B0B] px-1 py-1 text-[10px] font-bold text-white disabled:opacity-40"
+                                >
+                                  {isCover ? "Current" : "Make cover"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => removeGallery(item)}
+                                  className="rounded-lg bg-red-50 px-2 py-1 text-[10px] font-bold text-red-700 hover:bg-red-100"
+                                  aria-label={`Remove ${item.alt || "image"}`}
+                                >
+                                  ×
+                                </button>
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
+                    )}
+                    {pendingDeletes.length > 0 && (
+                      <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-800">
+                        {pendingDeletes.length} old image{pendingDeletes.length === 1 ? "" : "s"} will be deleted from
+                        Cloudinary when you save.
+                      </p>
                     )}
                   </div>
 
@@ -750,6 +936,30 @@ export function AdminDashboard() {
                   {form.author} · {Math.max(1, Math.ceil(form.story.trim().split(/\s+/).filter(Boolean).length / 200))} min read
                 </p>
               </div>
+            </div>
+            <div className="rounded-3xl border border-[#C99700]/30 bg-[#FFF9E8] p-5">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#A67F00]">Last published post</p>
+              {lastPublished ? (
+                <div className="mt-3 flex items-center gap-3">
+                  <div
+                    className="h-14 w-14 shrink-0 rounded-xl bg-cover bg-center"
+                    style={{ backgroundImage: `url(${lastPublished.coverImage})` }}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-zinc-900">{lastPublished.title}</p>
+                    <p className="mt-0.5 text-xs text-zinc-500">
+                      {lastPublished.publishedAt ? formatDate(lastPublished.publishedAt) : "Live"}
+                    </p>
+                  </div>
+                  <button className={btnGhost} onClick={() => editPost(lastPublished)}>
+                    Edit
+                  </button>
+                </div>
+              ) : (
+                <p className="mt-3 text-sm leading-6 text-zinc-600">
+                  Nothing live yet. Your first published post will appear here for quick editing.
+                </p>
+              )}
             </div>
             <div className="rounded-3xl bg-[#0B0B0B] p-6 text-white">
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#F3D58A]">Fast fill</p>
@@ -845,6 +1055,64 @@ export function AdminDashboard() {
                   </button>
                   <button
                     className="inline-flex items-center justify-center rounded-full bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-100"
+                    onClick={() => void removePost(p)}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {tab === "drafts" && (
+        <section className="mt-7 rounded-3xl border border-black/10 bg-white p-5 sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-black tracking-tight text-zinc-950">Saved drafts</h2>
+              <p className="mt-1 text-sm text-zinc-500">
+                Finish them here, then post again with one tap.
+              </p>
+            </div>
+            <button className={btnPrimary} onClick={() => setTab("compose")}>
+              + New gist
+            </button>
+          </div>
+          <div className="mt-5 space-y-3">
+            {draftPosts.length === 0 && (
+              <div className="rounded-2xl border border-dashed border-black/15 px-4 py-8 text-center">
+                <p className="text-sm font-semibold text-zinc-500">No drafts waiting</p>
+                <p className="mt-1 text-xs text-zinc-400">Use “Save draft” in Quick Post to keep one here.</p>
+              </div>
+            )}
+            {draftPosts.map((p) => (
+              <article key={p.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-black/8 p-4">
+                <div
+                  className="h-16 w-16 shrink-0 rounded-xl bg-cover bg-center"
+                  style={{ backgroundImage: `url(${p.coverImage})` }}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold uppercase text-amber-700">
+                      Draft
+                    </span>
+                    <span className="text-[11px] font-semibold uppercase text-zinc-400">
+                      {CATEGORY_LABELS[p.category]}
+                    </span>
+                  </div>
+                  <h3 className="mt-2 truncate text-sm font-bold text-zinc-900">{p.title}</h3>
+                  <p className="mt-1 line-clamp-1 text-xs text-zinc-500">{p.excerpt}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button className={btnPrimary} onClick={() => void publishDraft(p)}>
+                    Publish now
+                  </button>
+                  <button className={btnGhost} onClick={() => editPost(p)}>
+                    Edit
+                  </button>
+                  <button
+                    className="inline-flex items-center rounded-full bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-100"
                     onClick={() => void removePost(p)}
                   >
                     Delete

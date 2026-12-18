@@ -168,6 +168,13 @@ export const adminApi = {
     return request<{ cleared: boolean }>("/api/admin/cache/clear", { method: "POST" });
   },
 
+  deleteImage(url: string) {
+    return request<{ deleted: boolean; publicId: string }>("/api/uploads/image", {
+      method: "DELETE",
+      body: JSON.stringify({ url }),
+    });
+  },
+
   uploadImages(files: File[]): Promise<string[]> {
     return Promise.all(files.map((file) => uploadOneImage(file)));
   },
