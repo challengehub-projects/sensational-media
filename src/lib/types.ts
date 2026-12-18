@@ -30,5 +30,6 @@ export type Comment = {
   body: string;
   createdAt: string;
   status: "approved" | "pending";
+  mine?: boolean;
   replies?: Comment[];
 };

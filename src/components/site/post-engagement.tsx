@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Comment, CommentMode } from "@/lib/types";
+import { engagementApi, getDeviceId } from "@/lib/engagement-api";
 import { formatCount, formatDate } from "@/lib/utils";
 
 type Props = {
@@ -70,9 +71,7 @@ function countComments(items: Comment[]): number {
 }
 
 function normalizeComments(items: Comment[]): Comment[] {
-  return items
-    .filter((c) => c.status === "approved")
-    .map((c) => ({ ...c, replies: c.replies ? normalizeComments(c.replies) : [] }));
+  return items.map((c) => ({ ...c, replies: c.replies ? normalizeComments(c.replies) : [] }));
 }
 
 function addReply(items: Comment[], parentId: string, reply: Comment): Comment[] {
@@ -81,6 +80,20 @@ function addReply(items: Comment[], parentId: string, reply: Comment): Comment[]
     if (c.replies?.length) return { ...c, replies: addReply(c.replies, parentId, reply) };
     return c;
   });
+}
+
+function updateCommentTree(items: Comment[], id: string, patch: Partial<Comment>): Comment[] {
+  return items.map((c) => {
+    if (c.id === id) return { ...c, ...patch };
+    if (c.replies?.length) return { ...c, replies: updateCommentTree(c.replies, id, patch) };
+    return c;
+  });
+}
+
+function removeCommentTree(items: Comment[], id: string): Comment[] {
+  return items
+    .filter((c) => c.id !== id)
+    .map((c) => (c.replies?.length ? { ...c, replies: removeCommentTree(c.replies, id) } : c));
 }
 
 function findAuthor(items: Comment[], id: string): string | null {
@@ -98,16 +111,21 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   const [liked, setLiked] = useState(false);
   const likedRef = useRef(false);
   const [likesCount, setLikesCount] = useState(initialLikes);
+  const [likeBusy, setLikeBusy] = useState(false);
+  const [viewsCount, setViewsCount] = useState(initialViews);
   const [comments, setComments] = useState<Comment[]>(() => normalizeComments(initialComments));
+  const [deviceId, setDeviceId] = useState("");
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [visibleCount, setVisibleCount] = useState(20);
   const [name, setName] = useState("");
   const [body, setBody] = useState("");
   const [replyTo, setReplyTo] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editBody, setEditBody] = useState("");
+  const [commentBusyId, setCommentBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -121,6 +139,47 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   const url = useMemo(() => {
     if (typeof window === "undefined") return `/post/${slug}`;
     return `${window.location.origin}/post/${slug}`;
+  }, [slug]);
+
+  const loadComments = useCallback(async () => {
+    if (!deviceId) return;
+    setCommentsLoading(true);
+    try {
+      const items = await engagementApi.listComments(slug, deviceId);
+      setComments(normalizeComments(items));
+    } catch {
+      // Keep the server-rendered comments if the API is unavailable.
+    } finally {
+      setCommentsLoading(false);
+    }
+  }, [deviceId, slug]);
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      setDeviceId(getDeviceId());
+      if (!slug) return;
+      const savedLike = window.localStorage.getItem(`dsm_like_${slug}`) === "1";
+      likedRef.current = savedLike;
+      setLiked(savedLike);
+    });
+  }, [slug]);
+
+  useEffect(() => {
+    if (!deviceId) return;
+    queueMicrotask(() => {
+      void loadComments();
+    });
+  }, [deviceId, loadComments]);
+
+  useEffect(() => {
+    if (!slug || typeof window === "undefined") return;
+    const key = `dsm_view_${slug}`;
+    if (window.sessionStorage.getItem(key)) return;
+    window.sessionStorage.setItem(key, "1");
+    void engagementApi
+      .trackView(slug)
+      .then((result) => setViewsCount(result.views))
+      .catch(() => undefined);
   }, [slug]);
 
   useEffect(() => {
@@ -139,15 +198,24 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   useEffect(() => {
     return () => {
       if (closeTimer.current) clearTimeout(closeTimer.current);
-      if (loadTimer.current) clearTimeout(loadTimer.current);
     };
   }, []);
 
-  function toggleLike() {
+  async function toggleLike() {
+    if (likeBusy) return;
     const next = !likedRef.current;
-    likedRef.current = next;
-    setLiked(next);
-    setLikesCount((n) => Math.max(0, n + (next ? 1 : -1)));
+    setLikeBusy(true);
+    try {
+      const result = await engagementApi.likePost(slug, next ? "like" : "unlike");
+      likedRef.current = next;
+      setLiked(next);
+      setLikesCount(result.likes);
+      window.localStorage.setItem(`dsm_like_${slug}`, next ? "1" : "0");
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Could not save your like.");
+    } finally {
+      setLikeBusy(false);
+    }
   }
 
   function toggleCommentLike(id: string) {
@@ -177,23 +245,18 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
 
   function openComments() {
     if (closeTimer.current) clearTimeout(closeTimer.current);
-    if (loadTimer.current) clearTimeout(loadTimer.current);
     closeTimer.current = null;
     setClosing(false);
     setVisibleCount(20);
     setCommentsLoading(true);
-    loadTimer.current = setTimeout(() => {
-      setCommentsLoading(false);
-      loadTimer.current = null;
-    }, 450);
+    void loadComments();
     setOpen(true);
   }
 
   function closeComments() {
     if (closeTimer.current) clearTimeout(closeTimer.current);
-    if (loadTimer.current) clearTimeout(loadTimer.current);
-    loadTimer.current = null;
     setCommentsLoading(false);
+    setEditingId(null);
     setClosing(true);
     closeTimer.current = setTimeout(() => {
       setOpen(false);
@@ -204,37 +267,88 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
 
   function startReply(commentId: string) {
     setReplyTo(commentId);
+    setEditingId(null);
     setNotice(null);
     setTimeout(() => textareaRef.current?.focus(), 0);
   }
 
-  function onSubmit(e: React.FormEvent) {
+  function startEdit(comment: Comment) {
+    setEditingId(comment.id);
+    setEditBody(comment.body);
+    setReplyTo(null);
+    setNotice(null);
+  }
+
+  async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = body.trim();
     if (trimmed.length < 3) {
       setNotice("Write a real comment first.");
       return;
     }
-    const next: Comment = {
-      id: `local-${Date.now()}`,
-      parentId: replyTo,
-      authorName: name.trim() || "Reader",
-      body: trimmed,
-      createdAt: new Date().toISOString(),
-      status: "approved",
-      replies: [],
-    };
-
-    if (replyTo) {
-      setComments((prev) => addReply(prev, replyTo, next));
-      setNotice(`Reply posted${replyingToName ? ` to ${replyingToName}` : ""} (demo mode).`);
-    } else {
-      setComments((prev) => [next, ...prev]);
-      setNotice("Comment posted (demo mode). Connect backend moderation before production.");
+    if (!deviceId) {
+      setNotice("Your browser is still getting ready. Try again in a second.");
+      return;
     }
+    setCommentBusyId("new");
+    try {
+      const created = await engagementApi.createComment(slug, {
+        body: trimmed,
+        authorName: name.trim() || "Reader",
+        parentId: replyTo,
+        deviceId,
+      });
+      const next: Comment = { ...created, mine: true, replies: [] };
+      if (replyTo) {
+        setComments((prev) => addReply(prev, replyTo, next));
+        setNotice(`Reply posted${replyingToName ? ` to ${replyingToName}` : ""} — waiting for approval.`);
+      } else {
+        setComments((prev) => [next, ...prev]);
+        setNotice("Comment posted — waiting for approval.");
+      }
+      setBody("");
+      setReplyTo(null);
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Could not post your comment.");
+    } finally {
+      setCommentBusyId(null);
+    }
+  }
 
-    setBody("");
-    setReplyTo(null);
+  async function saveEdit(id: string) {
+    const trimmed = editBody.trim();
+    if (trimmed.length < 3) {
+      setNotice("Write a real comment first.");
+      return;
+    }
+    setCommentBusyId(id);
+    try {
+      const updated = await engagementApi.updateComment(id, { body: trimmed, deviceId });
+      setComments((prev) =>
+        updateCommentTree(prev, id, { ...updated, mine: true, status: "pending" }),
+      );
+      setEditingId(null);
+      setEditBody("");
+      setNotice("Edit sent — it will show again after approval.");
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Could not edit your comment.");
+    } finally {
+      setCommentBusyId(null);
+    }
+  }
+
+  async function deleteOwnComment(id: string) {
+    if (!window.confirm("Delete your comment?")) return;
+    setCommentBusyId(id);
+    try {
+      await engagementApi.deleteComment(id, deviceId);
+      setComments((prev) => removeCommentTree(prev, id));
+      setNotice("Comment deleted.");
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Could not delete your comment.");
+    } finally {
+      setCommentBusyId(null);
+    }
   }
 
   const visibleRoots = comments.slice(0, visibleCount);
@@ -278,9 +392,10 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
 
         <div className="ml-auto inline-flex items-center gap-1.5 text-sm text-zinc-500">
           <IconEye />
-          <span>{formatCount(initialViews)} views</span>
+          <span>{formatCount(viewsCount)} views</span>
         </div>
       </div>
+      {notice && !open && <p className="mt-2 text-xs text-red-600">{notice}</p>}
 
       <section className="mt-6 rounded-2xl border border-black/8 bg-white p-5">
         <div className="flex items-center justify-between gap-4">
@@ -396,6 +511,15 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                       likeCount={likedComments[c.id] ? 1 : 0}
                       onToggleLike={toggleCommentLike}
                       likedComments={likedComments}
+                      mine={!!c.mine}
+                      onEdit={startEdit}
+                      onDelete={deleteOwnComment}
+                      editingId={editingId}
+                      editValue={editBody}
+                      onEditChange={setEditBody}
+                      onSaveEdit={(id) => void saveEdit(id)}
+                      onCancelEdit={() => setEditingId(null)}
+                      busyId={commentBusyId}
                     />
                   ))}
                   {hasMore && (
@@ -476,6 +600,15 @@ function CommentItem({
   likeCount,
   onToggleLike,
   likedComments,
+  mine,
+  onEdit,
+  onDelete,
+  editingId,
+  editValue,
+  onEditChange,
+  onSaveEdit,
+  onCancelEdit,
+  busyId,
 }: {
   comment: Comment;
   depth: number;
@@ -484,23 +617,77 @@ function CommentItem({
   likeCount: number;
   onToggleLike: (id: string) => void;
   likedComments: Record<string, boolean>;
+  mine: boolean;
+  onEdit: (comment: Comment) => void;
+  onDelete: (id: string) => void;
+  editingId: string | null;
+  editValue: string;
+  onEditChange: (value: string) => void;
+  onSaveEdit: (id: string) => void;
+  onCancelEdit: () => void;
+  busyId: string | null;
 }) {
   const replies = comment.replies || [];
   const canNest = depth < 3;
+  const isPending = comment.status === "pending";
+  const editing = editingId === comment.id;
+  const busy = busyId === comment.id;
+
   return (
     <div className={depth > 0 ? "ml-4 border-l border-[#EEDFAF] pl-3 sm:ml-6" : ""}>
-      <article className="flex gap-3 rounded-2xl bg-zinc-50 px-3 py-3 sm:px-4">
+      <article className={`flex gap-3 rounded-2xl px-3 py-3 sm:px-4 ${isPending ? "bg-amber-50" : "bg-zinc-50"}`}>
         <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FFF4D6] text-xs font-black text-[#8A6508]">
           {comment.authorName.slice(0, 1).toUpperCase()}
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-            <p className="text-sm font-semibold text-zinc-900">{comment.authorName}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-semibold text-zinc-900">{comment.authorName}</p>
+              {mine && (
+                <span className="rounded-full bg-[#C99700]/12 px-2 py-0.5 text-[9px] font-black uppercase text-[#8A6508]">
+                  Yours
+                </span>
+              )}
+              {isPending && (
+                <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[9px] font-black uppercase text-amber-900">
+                  Pending
+                </span>
+              )}
+            </div>
             <p className="text-[11px] text-zinc-500">{formatDate(comment.createdAt)}</p>
           </div>
-          <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-zinc-700">{comment.body}</p>
 
-          <div className="mt-2 flex items-center gap-3 text-xs font-semibold text-zinc-500">
+          {editing ? (
+            <div className="mt-2">
+              <textarea
+                value={editValue}
+                onChange={(e) => onEditChange(e.target.value)}
+                rows={3}
+                className="w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm outline-none focus:border-[#C99700]"
+              />
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onSaveEdit(comment.id)}
+                  className="rounded-full bg-[#C99700] px-4 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                >
+                  {busy ? "Saving…" : "Save edit"}
+                </button>
+                <button
+                  type="button"
+                  onClick={onCancelEdit}
+                  className="rounded-full border border-black/10 bg-white px-4 py-1.5 text-xs font-bold text-zinc-600"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-zinc-700">{comment.body}</p>
+          )}
+
+          <div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-semibold text-zinc-500">
             <button
               type="button"
               onClick={() => onToggleLike(comment.id)}
@@ -519,6 +706,25 @@ function CommentItem({
               <IconReply />
               <span>Reply</span>
             </button>
+            {mine && !editing && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onEdit(comment)}
+                  className="text-[#8A6508] hover:underline"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onDelete(comment.id)}
+                  className="text-red-600 hover:underline disabled:opacity-50"
+                >
+                  Delete
+                </button>
+              </>
+            )}
           </div>
         </div>
       </article>
@@ -535,6 +741,15 @@ function CommentItem({
               likeCount={likedComments[r.id] ? 1 : 0}
               onToggleLike={onToggleLike}
               likedComments={likedComments}
+              mine={!!r.mine}
+              onEdit={onEdit}
+              onDelete={onDelete}
+              editingId={editingId}
+              editValue={editValue}
+              onEditChange={onEditChange}
+              onSaveEdit={onSaveEdit}
+              onCancelEdit={onCancelEdit}
+              busyId={busyId}
             />
           ))}
         </div>
