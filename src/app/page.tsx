@@ -3,14 +3,17 @@ import Link from "next/link";
 import { PostCard } from "@/components/site/post-card";
 import { TrendingList } from "@/components/site/trending-list";
 import { NewsletterBox } from "@/components/site/newsletter-box";
-import { getHeroPost, getLatestPosts, getTrendingPosts } from "@/data/posts";
+import { getHeroPost, getLatestPosts, getTrendingPosts } from "@/lib/blog-data";
 import { CATEGORY_LABELS, formatDate } from "@/lib/utils";
 import { siteLinks } from "@/lib/site-links";
 
-export default function Home() {
-  const hero = getHeroPost();
-  const latest = getLatestPosts(6).filter((p) => p.id !== hero.id);
-  const trending = getTrendingPosts(5);
+export default async function Home() {
+  const [hero, latestAll, trending] = await Promise.all([
+    getHeroPost(),
+    getLatestPosts(6),
+    getTrendingPosts(5),
+  ]);
+  const latest = latestAll.filter((p) => p.id !== hero.id);
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">

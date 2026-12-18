@@ -10,8 +10,8 @@ const env = process.env;
 export const siteLinks = {
   site: {
     name: "DE SENSATIONAL MEDIA",
-    url: env.NEXT_PUBLIC_SITE_URL || "https://sensationalmedia.ng",
-    domain: "sensationalmedia.ng",
+    url: env.NEXT_PUBLIC_SITE_URL || "https://sensational-media-23om.vercel.app",
+    domain: "sensational-media-23om.vercel.app",
     tagline: "Hot Gist. Fresh As E Drop.",
     description:
       "DE SENSATIONAL MEDIA is your fast, mobile-friendly home for hot gist, entertainment, news, sports, academics, and finance.",

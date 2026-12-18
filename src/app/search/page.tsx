@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PostCard } from "@/components/site/post-card";
-import { searchPosts } from "@/data/posts";
+import { searchPosts } from "@/lib/blog-data";
 import { CATEGORY_LABELS } from "@/lib/utils";
 import type { Category } from "@/lib/types";
 
@@ -8,7 +8,7 @@ type Props = { searchParams: Promise<{ q?: string }> };
 
 export default async function SearchPage({ searchParams }: Props) {
   const { q = "" } = await searchParams;
-  const results = searchPosts(q);
+  const results = await searchPosts(q);
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">

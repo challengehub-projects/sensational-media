@@ -1,0 +1,188 @@
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/$/, "");
+const TOKEN_KEY = "dsm_admin_token";
+
+export type AdminPost = {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  body: string[];
+  category: "entertainment" | "futo-gist" | "news" | "sports" | "academics" | "finance";
+  status: "draft" | "published";
+  commentMode: "open" | "locked" | "off";
+  pinnedHero: boolean;
+  coverImage: string;
+  gallery: { url: string; alt: string }[];
+  tags: string[];
+  readTimeMin: number;
+  author: string;
+  publishedAt: string | null;
+  views: number;
+  likes: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PostPayload = {
+  title: string;
+  excerpt: string;
+  body: string[];
+  category: AdminPost["category"];
+  status: AdminPost["status"];
+  commentMode: AdminPost["commentMode"];
+  pinnedHero: boolean;
+  coverImage: string;
+  gallery: { url: string; alt: string }[];
+  tags: string[];
+  readTimeMin: number;
+  author: string;
+  publishedAt?: string | null;
+};
+
+export type PendingComment = {
+  id: string;
+  postId: string;
+  parentId: string | null;
+  authorName: string;
+  body: string;
+  status: string;
+  createdAt: string;
+};
+
+export type Subscriber = {
+  id: string;
+  email: string;
+  status: string;
+  createdAt: string;
+};
+
+function getToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.sessionStorage.getItem(TOKEN_KEY);
+}
+
+export function getAdminToken(): string | null {
+  return getToken();
+}
+
+export function setAdminToken(token: string | null) {
+  if (typeof window === "undefined") return;
+  if (token) window.sessionStorage.setItem(TOKEN_KEY, token);
+  else window.sessionStorage.removeItem(TOKEN_KEY);
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = getToken();
+  const headers = new Headers(init.headers);
+  headers.set("Content-Type", "application/json");
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  const res = await fetch(`${API_URL}${path}`, { ...init, headers });
+  const json = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    data?: T;
+    error?: { message?: string };
+  };
+
+  if (!res.ok || json.ok === false) {
+    throw new Error(json.error?.message || `Request failed (${res.status})`);
+  }
+  return json.data as T;
+}
+
+export const adminApi = {
+  login(email: string, password: string) {
+    return request<{ token: string; role: string; email: string }>("/api/admin/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+  },
+
+  listPosts() {
+    return request<{ items: AdminPost[]; limit: number; offset: number }>("/api/admin/posts?limit=100");
+  },
+
+  createPost(payload: PostPayload) {
+    return request<AdminPost>("/api/admin/posts", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updatePost(id: string, payload: Partial<PostPayload>) {
+    return request<AdminPost>(`/api/admin/posts/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deletePost(id: string) {
+    return request<{ id: string; deleted: boolean }>(`/api/admin/posts/${id}`, { method: "DELETE" });
+  },
+
+  listPendingComments() {
+    return request<{ items: PendingComment[] }>("/api/admin/comments/pending?limit=100");
+  },
+
+  moderateComment(id: string, status: "approved" | "rejected") {
+    return request<PendingComment>(`/api/admin/comments/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  deleteComment(id: string) {
+    return request<{ id: string }>(`/api/admin/comments/${id}`, { method: "DELETE" });
+  },
+
+  listSubscribers() {
+    return request<{ items: Subscriber[] }>("/api/admin/subscribers?limit=200");
+  },
+
+  sendPush(title: string, body: string, url?: string) {
+    return request<{ successCount: number; failureCount: number }>("/api/admin/notifications/send", {
+      method: "POST",
+      body: JSON.stringify({ title, body, ...(url ? { url } : {}) }),
+    });
+  },
+
+  cacheStats() {
+    return request<Record<string, number>>("/api/admin/cache/stats");
+  },
+
+  clearCache() {
+    return request<{ cleared: boolean }>("/api/admin/cache/clear", { method: "POST" });
+  },
+
+  async uploadImage(file: File): Promise<string> {
+    const sig = await request<{
+      provider: "cloudinary";
+      cloudName: string;
+      apiKey: string;
+      timestamp: string;
+      folder: string;
+      signature: string;
+      uploadUrl: string;
+    }>("/api/uploads/presign", {
+      method: "POST",
+      body: JSON.stringify({ filename: file.name, contentType: file.type }),
+    });
+
+    const form = new FormData();
+    form.append("api_key", sig.apiKey);
+    form.append("timestamp", sig.timestamp);
+    form.append("folder", sig.folder);
+    form.append("signature", sig.signature);
+    form.append("file", file);
+
+    const res = await fetch(sig.uploadUrl, { method: "POST", body: form });
+    const data = (await res.json().catch(() => ({}))) as {
+      secure_url?: string;
+      error?: { message?: string };
+    };
+    if (!res.ok || !data.secure_url) {
+      throw new Error(data.error?.message || "Image upload failed");
+    }
+    return data.secure_url;
+  },
+};

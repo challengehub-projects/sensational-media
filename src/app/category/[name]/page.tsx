@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PostCard } from "@/components/site/post-card";
-import { getPostsByCategory } from "@/data/posts";
+import { getPostsByCategory } from "@/lib/blog-data";
 import { CATEGORY_LABELS } from "@/lib/utils";
 import type { Category } from "@/lib/types";
 
@@ -28,7 +28,7 @@ export default async function CategoryPage({ params }: Props) {
   if (!valid.has(name)) notFound();
   const category = name as Category;
   const label = CATEGORY_LABELS[category];
-  const items = getPostsByCategory(category);
+  const items = await getPostsByCategory(category);
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">

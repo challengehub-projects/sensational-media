@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { PostCard } from "@/components/site/post-card";
-import { getLatestPosts } from "@/data/posts";
+import { getLatestPosts } from "@/lib/blog-data";
 
-export default function NotFound() {
-  const latest = getLatestPosts(3);
+export default async function NotFound() {
+  const latest = await getLatestPosts(3);
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14">

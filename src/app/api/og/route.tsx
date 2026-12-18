@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
-import { getPostBySlug } from "@/data/posts";
+import { getPostBySlug } from "@/lib/blog-data";
 import { CATEGORY_LABELS } from "@/lib/utils";
+import { siteLinks } from "@/lib/site-links";
 import type { Category } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -8,7 +9,7 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const slug = searchParams.get("slug") || "";
-  const post = getPostBySlug(slug);
+  const post = await getPostBySlug(slug);
 
   const title = post?.title || "DE SENSATIONAL MEDIA";
   const category = post ? CATEGORY_LABELS[post.category as Category] : "Hot Gist. Fresh As E Drop.";
@@ -102,7 +103,7 @@ export async function GET(request: Request) {
             </div>
             <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
               <span style={{ fontSize: 16, fontWeight: 800, color: "#F3D58A", letterSpacing: 1 }}>DE SENSATIONAL MEDIA</span>
-              <span style={{ fontSize: 14, color: "#A3A3A3" }}>sensationalmedia.ng</span>
+              <span style={{ fontSize: 14, color: "#A3A3A3" }}>{siteLinks.site.domain}</span>
             </div>
           </div>
         </div>

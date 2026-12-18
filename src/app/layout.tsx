@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+const siteUrl = siteLinks.site.url;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -31,11 +31,13 @@ export const metadata: Metadata = {
     siteName: "DE SENSATIONAL MEDIA",
     locale: "en_NG",
     type: "website",
+    images: [{ url: "/api/og", width: 1200, height: 630, alt: "DE SENSATIONAL MEDIA" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "DE SENSATIONAL MEDIA | Hot Gist. Fresh As E Drop.",
     description: siteLinks.site.description,
+    images: ["/api/og"],
   },
 };
 

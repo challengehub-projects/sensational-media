@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { siteLinks } from "@/lib/site-links";
 
 function IconWhatsApp() {
   return (
@@ -44,7 +45,7 @@ function IconLink({ copied }: { copied: boolean }) {
 
 export function ShareBar({ title, slug }: { title: string; slug: string }) {
   const [copied, setCopied] = useState(false);
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "");
+  const siteUrl = siteLinks.site.url.replace(/\/$/, "");
   const url = `${siteUrl}/post/${slug}`;
 
   const text = `Check this gist on DE SENSATIONAL MEDIA - ${title} ${url}`;

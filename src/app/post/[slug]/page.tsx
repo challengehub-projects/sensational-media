@@ -5,7 +5,8 @@ import { Gallery } from "@/components/site/gallery";
 import { ShareBar } from "@/components/site/share-bar";
 import { PostEngagement } from "@/components/site/post-engagement";
 import { PostCard } from "@/components/site/post-card";
-import { getPostBySlug, getRelatedPosts, posts } from "@/data/posts";
+import { posts } from "@/data/posts";
+import { getPostBySlug, getRelatedPosts } from "@/lib/blog-data";
 import { CATEGORY_LABELS, categoryHref, formatDate } from "@/lib/utils";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -16,7 +17,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const post = getPostBySlug(slug);
+  const post = await getPostBySlug(slug);
   if (!post) return { title: "Post not found" };
   const url = `/post/${post.slug}`;
   const image = `/api/og?slug=${encodeURIComponent(post.slug)}`;
@@ -46,9 +47,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function PostPage({ params }: Props) {
   const { slug } = await params;
-  const post = getPostBySlug(slug);
+  const post = await getPostBySlug(slug);
   if (!post) notFound();
-  const related = getRelatedPosts(post, 3);
+  const related = await getRelatedPosts(post, 3);
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
