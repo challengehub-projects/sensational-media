@@ -59,6 +59,14 @@ function IconReply() {
     </svg>
   );
 }
+function IconTrash() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M4 7h16M10 4h4M6 7l1 13h10l1-13" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M10 11v6M14 11v6" strokeLinecap="round" />
+    </svg>
+  );
+}
 
 function countComments(items: Comment[]): number {
   let total = 0;
@@ -126,6 +134,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState("");
   const [commentBusyId, setCommentBusyId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; authorName: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -343,12 +352,19 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     }
   }
 
-  async function deleteOwnComment(id: string) {
-    if (!window.confirm("Delete your comment?")) return;
+  function requestDelete(comment: Comment) {
+    setDeleteTarget({ id: comment.id, authorName: comment.authorName });
+    setNotice(null);
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    const { id } = deleteTarget;
     setCommentBusyId(id);
     try {
       await engagementApi.deleteComment(id, deviceId);
       setComments((prev) => removeCommentTree(prev, id));
+      setDeleteTarget(null);
       setNotice("Comment deleted.");
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Could not delete your comment.");
@@ -519,7 +535,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                       likedComments={likedComments}
                       mine={!!c.mine}
                       onEdit={startEdit}
-                      onDelete={deleteOwnComment}
+                      onDelete={requestDelete}
                       editingId={editingId}
                       editValue={editBody}
                       onEditChange={setEditBody}
@@ -594,6 +610,52 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
           </div>
         </div>
       )}
+
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center px-4"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="delete-comment-title"
+          aria-describedby="delete-comment-copy"
+        >
+          <button
+            type="button"
+            aria-label="Cancel delete"
+            onClick={() => setDeleteTarget(null)}
+            className="absolute inset-0 bg-black/55"
+          />
+          <div className="relative w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600">
+              <IconTrash />
+            </div>
+            <h3 id="delete-comment-title" className="mt-4 text-center text-lg font-black tracking-tight text-zinc-950">
+              Delete this comment?
+            </h3>
+            <p id="delete-comment-copy" className="mt-2 text-center text-sm leading-6 text-zinc-500">
+              Your comment from <span className="font-semibold text-zinc-700">{deleteTarget.authorName}</span> will be
+              removed. This cannot be undone.
+            </p>
+            <div className="mt-6 flex gap-3">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="flex-1 rounded-full border border-black/10 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
+              >
+                Keep it
+              </button>
+              <button
+                type="button"
+                disabled={commentBusyId === deleteTarget.id}
+                onClick={() => void confirmDelete()}
+                className="flex-1 rounded-full bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
+              >
+                {commentBusyId === deleteTarget.id ? "Deleting…" : "Delete comment"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -625,7 +687,7 @@ function CommentItem({
   likedComments: Record<string, boolean>;
   mine: boolean;
   onEdit: (comment: Comment) => void;
-  onDelete: (id: string) => void;
+  onDelete: (comment: Comment) => void;
   editingId: string | null;
   editValue: string;
   onEditChange: (value: string) => void;
@@ -724,7 +786,7 @@ function CommentItem({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => onDelete(comment.id)}
+                  onClick={() => onDelete(comment)}
                   className="text-red-600 hover:underline disabled:opacity-50"
                 >
                   Delete

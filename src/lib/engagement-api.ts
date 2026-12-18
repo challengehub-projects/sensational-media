@@ -37,10 +37,18 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const json = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
       data?: T;
-      error?: { message?: string };
+      error?: {
+        message?: string;
+        details?: { path?: string; message?: string }[];
+      };
     };
     if (!res.ok || json.ok === false) {
-      throw new Error(json.error?.message || `Request failed (${res.status})`);
+      const base = json.error?.message || `Request failed (${res.status})`;
+      const details = json.error?.details
+        ?.map((d) => `${d.path ? `${d.path}: ` : ""}${d.message ?? ""}`)
+        .filter(Boolean)
+        .join("; ");
+      throw new Error(details ? `${base} — ${details}` : base);
     }
     return json.data as T;
   } catch (err) {
@@ -90,7 +98,12 @@ export const engagementApi = {
   ) {
     return request<ApiRow>(`/api/comments/post/${encodeURIComponent(slug)}`, {
       method: "POST",
-      body: JSON.stringify(input),
+      body: JSON.stringify({
+        body: input.body,
+        authorName: input.authorName,
+        deviceId: input.deviceId,
+        ...(input.parentId ? { parentId: input.parentId } : {}),
+      }),
     }).then(toComment);
   },
 
