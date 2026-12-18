@@ -108,16 +108,20 @@ export const engagementApi = {
     });
   },
 
-  likePost(slug: string, action: "like" | "unlike") {
-    return request<{ id: string; likes: number }>(`/api/posts/${encodeURIComponent(slug)}/like`, {
-      method: "POST",
-      body: JSON.stringify({ action }),
-    });
+  likePost(slug: string, action: "like" | "unlike", deviceId: string) {
+    return request<{ id: string; likes: number; liked: boolean }>(
+      `/api/posts/${encodeURIComponent(slug)}/like`,
+      {
+        method: "POST",
+        body: JSON.stringify({ action, deviceId }),
+      },
+    );
   },
 
-  trackView(slug: string) {
+  trackView(slug: string, deviceId: string) {
     return request<{ id: string; views: number }>(`/api/posts/${encodeURIComponent(slug)}/view`, {
       method: "POST",
+      body: JSON.stringify({ deviceId }),
     });
   },
 };

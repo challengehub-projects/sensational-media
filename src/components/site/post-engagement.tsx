@@ -172,15 +172,17 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   }, [deviceId, loadComments]);
 
   useEffect(() => {
-    if (!slug || typeof window === "undefined") return;
+    if (!slug || !deviceId || typeof window === "undefined") return;
     const key = `dsm_view_${slug}`;
     if (window.sessionStorage.getItem(key)) return;
     window.sessionStorage.setItem(key, "1");
-    void engagementApi
-      .trackView(slug)
-      .then((result) => setViewsCount(result.views))
-      .catch(() => undefined);
-  }, [slug]);
+    queueMicrotask(() => {
+      void engagementApi
+        .trackView(slug, deviceId)
+        .then((result) => setViewsCount(result.views))
+        .catch(() => undefined);
+    });
+  }, [slug, deviceId]);
 
   useEffect(() => {
     if (!open) return;
@@ -203,14 +205,18 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
 
   async function toggleLike() {
     if (likeBusy) return;
+    if (!deviceId) {
+      setNotice("Your browser is still getting ready. Try again in a second.");
+      return;
+    }
     const next = !likedRef.current;
     setLikeBusy(true);
     try {
-      const result = await engagementApi.likePost(slug, next ? "like" : "unlike");
-      likedRef.current = next;
-      setLiked(next);
+      const result = await engagementApi.likePost(slug, next ? "like" : "unlike", deviceId);
+      likedRef.current = result.liked;
+      setLiked(result.liked);
       setLikesCount(result.likes);
-      window.localStorage.setItem(`dsm_like_${slug}`, next ? "1" : "0");
+      window.localStorage.setItem(`dsm_like_${slug}`, result.liked ? "1" : "0");
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Could not save your like.");
     } finally {
