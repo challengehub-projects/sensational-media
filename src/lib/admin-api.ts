@@ -79,17 +79,29 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
-  const res = await fetch(`${API_URL}${path}`, { ...init, headers });
-  const json = (await res.json().catch(() => ({}))) as {
-    ok?: boolean;
-    data?: T;
-    error?: { message?: string };
-  };
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12_000);
 
-  if (!res.ok || json.ok === false) {
-    throw new Error(json.error?.message || `Request failed (${res.status})`);
+  try {
+    const res = await fetch(`${API_URL}${path}`, { ...init, headers, signal: controller.signal });
+    const json = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      data?: T;
+      error?: { message?: string };
+    };
+
+    if (!res.ok || json.ok === false) {
+      throw new Error(json.error?.message || `Request failed (${res.status})`);
+    }
+    return json.data as T;
+  } catch (err) {
+    if (controller.signal.aborted) {
+      throw new Error("Backend is taking too long. It may be waking up on Render — try again shortly.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeout);
   }
-  return json.data as T;
 }
 
 export const adminApi = {

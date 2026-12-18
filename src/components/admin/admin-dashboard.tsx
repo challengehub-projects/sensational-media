@@ -341,6 +341,7 @@ export function AdminDashboard() {
           </form>
           <p className="mt-5 text-xs leading-5 text-zinc-400">
             Credentials are set in the backend <code>ADMIN_EMAIL</code> / <code>ADMIN_PASSWORD</code> env vars.
+            If login is slow, the Render backend is likely waking from sleep — retry in a few seconds.
           </p>
         </div>
       </main>
