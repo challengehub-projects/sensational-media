@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 function IconWhatsApp() {
   return (
@@ -44,13 +44,10 @@ function IconLink({ copied }: { copied: boolean }) {
 
 export function ShareBar({ title, slug }: { title: string; slug: string }) {
   const [copied, setCopied] = useState(false);
-  const [url, setUrl] = useState(`/post/${slug}`);
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "");
+  const url = `${siteUrl}/post/${slug}`;
 
-  useEffect(() => {
-    setUrl(`${window.location.origin}/post/${slug}`);
-  }, [slug]);
-
-  const text = `Check this gist - ${title} ${url}`;
+  const text = `Check this gist on DE SENSATIONAL MEDIA - ${title} ${url}`;
   const whatsappHref = `https://wa.me/?text=${encodeURIComponent(text)}`;
   const xHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`;
   const fbHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;

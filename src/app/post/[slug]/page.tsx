@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Gallery } from "@/components/site/gallery";
@@ -7,7 +6,7 @@ import { ShareBar } from "@/components/site/share-bar";
 import { PostEngagement } from "@/components/site/post-engagement";
 import { PostCard } from "@/components/site/post-card";
 import { getPostBySlug, getRelatedPosts, posts } from "@/data/posts";
-import { CATEGORY_LABELS, categoryHref, formatDate, formatCount } from "@/lib/utils";
+import { CATEGORY_LABELS, categoryHref, formatDate } from "@/lib/utils";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -30,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       description: post.excerpt,
       url,
       type: "article",
-      siteName: "Sensational Media",
+      siteName: "DE SENSATIONAL MEDIA",
       publishedTime: post.publishedAt,
       authors: [post.author],
       images: [{ url: image, width: 1200, height: 630, alt: post.title }],
@@ -115,7 +114,7 @@ export default async function PostPage({ params }: Props) {
 
         <div className="mt-8 rounded-2xl bg-[#FFF8F8] p-5">
           <p className="text-sm font-semibold text-zinc-900">Enjoying this gist?</p>
-          <p className="mt-1 text-sm text-zinc-600">Share it with your people on WhatsApp — it helps Sensational Media grow.</p>
+          <p className="mt-1 text-sm text-zinc-600">Share it with your people on WhatsApp — it helps DE SENSATIONAL MEDIA grow.</p>
           <div className="mt-4">
             <ShareBar title={post.title} slug={post.slug} />
           </div>

@@ -157,7 +157,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   }
 
   async function handleShare() {
-    const shareData = { title, text: `Check this gist on Sensational Media: ${title}`, url };
+    const shareData = { title, text: `Check this gist on DE SENSATIONAL MEDIA: ${title}`, url };
     try {
       if (navigator.share) {
         await navigator.share(shareData);

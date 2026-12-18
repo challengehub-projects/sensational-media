@@ -1,7 +1,7 @@
 import type { Category } from "./types";
 
 export const CATEGORY_LABELS: Record<Category, string> = {
-  "futo-gist": "FUTO Gist",
+  "futo-gist": "Gist",
   entertainment: "Entertainment",
   news: "News",
   sports: "Sports",

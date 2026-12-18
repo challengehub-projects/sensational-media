@@ -55,11 +55,12 @@ export function Footer() {
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-3">
         <div>
           <div className="leading-none">
+            <span className="block text-[0.65rem] font-bold uppercase tracking-[0.24em] text-zinc-400">DE</span>
             <span className="block text-2xl font-black tracking-tight text-[#C99700]">SENSATIONAL</span>
             <span className="-mt-0.5 block text-2xl font-black tracking-tight text-white">MEDIA</span>
           </div>
           <p className="mt-4 max-w-sm text-sm leading-6 text-zinc-300">
-            FUTO Gist, As E Hot. Campus stories, entertainment, sports, and the news students actually care about.
+            Fresh gist, real stories, no dull moment. Entertainment, news, sports, and the stories everyone is talking about.
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-2">
             {socials.map((s) => (
@@ -81,7 +82,7 @@ export function Footer() {
         <div>
           <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">Explore</h3>
           <ul className="mt-4 space-y-2 text-sm text-zinc-200">
-            <li><Link className="hover:text-[#C99700]" href="/category/futo-gist">FUTO Gist</Link></li>
+            <li><Link className="hover:text-[#C99700]" href="/category/futo-gist">Gist</Link></li>
             <li><Link className="hover:text-[#C99700]" href="/category/entertainment">Entertainment</Link></li>
             <li><Link className="hover:text-[#C99700]" href="/category/news">News</Link></li>
             <li><Link className="hover:text-[#C99700]" href="/category/sports">Sports</Link></li>
@@ -91,7 +92,7 @@ export function Footer() {
         <div>
           <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">Join the community</h3>
           <p className="mt-4 text-sm leading-6 text-zinc-300">
-            Get hot FUTO gist straight in our groups. No noise, just the stories everyone is talking about.
+            Get hot gist straight in our groups. No noise, just the stories everyone is talking about.
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
             <a href={siteLinks.groups.whatsapp.href} target="_blank" rel="noreferrer" className="inline-flex rounded-full bg-[#16A34A] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#12813B]">WhatsApp Group</a>
@@ -100,7 +101,7 @@ export function Footer() {
         </div>
       </div>
       <div className="border-t border-white/10 px-4 py-5 text-center text-xs text-zinc-400">
-        © {new Date().getFullYear()} Sensational Media. Built by Great Ajoku + MSROC Team.
+        © {new Date().getFullYear()} DE SENSATIONAL MEDIA. Built by Great Ajoku + MSROC Team.
       </div>
     </footer>
   );

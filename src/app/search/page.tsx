@@ -15,12 +15,12 @@ export default async function SearchPage({ searchParams }: Props) {
       <div className="max-w-3xl">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E11D2A]">Search</p>
         <h1 className="mt-2 text-4xl font-black tracking-tight text-zinc-950">
-          {q ? `Results for “${q}”` : "Search Sensational Media"}
+          {q ? `Results for “${q}”` : "Search DE SENSATIONAL MEDIA"}
         </h1>
         <p className="mt-3 text-sm leading-6 text-zinc-600">
           {q
             ? `${results.length} ${results.length === 1 ? "story" : "stories"} found.`
-            : "Type a keyword in the search bar to find FUTO gist, news, sports and more."}
+            : "Type a keyword to find gist, entertainment, news, sports, and more."}
         </p>
       </div>
 

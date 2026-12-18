@@ -9,12 +9,12 @@ const env = process.env;
 
 export const siteLinks = {
   site: {
-    name: "Sensational Media",
+    name: "DE SENSATIONAL MEDIA",
     url: env.NEXT_PUBLIC_SITE_URL || "https://sensationalmedia.ng",
     domain: "sensationalmedia.ng",
-    tagline: "FUTO Gist, As E Hot.",
+    tagline: "Hot Gist. Fresh As E Drop.",
     description:
-      "Sensational Media is the fast, mobile-friendly home for FUTO gist, Naija entertainment, news, academics, finance, and sports.",
+      "DE SENSATIONAL MEDIA is your fast, mobile-friendly home for hot gist, entertainment, news, sports, academics, and finance.",
   },
   groups: {
     whatsapp: {

@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const label = CATEGORY_LABELS[name as Category];
   return {
     title: label,
-    description: `Latest ${label} stories on Sensational Media — FUTO Gist, As E Hot.`,
+    description: `Latest ${label} stories on DE SENSATIONAL MEDIA — Hot Gist. Fresh As E Drop.`,
   };
 }
 
@@ -36,7 +36,7 @@ export default async function CategoryPage({ params }: Props) {
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#F87171]">Category</p>
         <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-5xl">{label}</h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-300">
-          The latest {label.toLowerCase()} stories on Sensational Media. Fresh, fast, and easy to share.
+          The latest {label.toLowerCase()} stories on DE SENSATIONAL MEDIA. Fresh, fast, and easy to share.
         </p>
       </div>
 

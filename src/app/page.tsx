@@ -59,11 +59,11 @@ export default function Home() {
       <section className="mt-12">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E11D2A]">Fresh off campus</p>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E11D2A]">Fresh off the timeline</p>
             <h2 className="mt-2 text-3xl font-black tracking-tight text-zinc-950">Latest Gist</h2>
           </div>
           <Link href="/category/futo-gist" className="text-sm font-semibold text-[#E11D2A] hover:text-[#B8121D]">
-            See FUTO Gist →
+            See More Gist →
           </Link>
         </div>
         <div className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
@@ -77,9 +77,9 @@ export default function Home() {
         <div className="grid gap-6 md:grid-cols-[1fr_auto] md:items-center">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#F87171]">Don&apos;t miss the next hot one</p>
-            <h2 className="mt-2 text-3xl font-black tracking-tight">FUTO gist moves fast. Catch it first.</h2>
+            <h2 className="mt-2 text-3xl font-black tracking-tight">Hot gist moves fast. Catch it first.</h2>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-300">
-              Join the Sensational Media WhatsApp channel for instant updates when a story breaks.
+              Join the DE SENSATIONAL MEDIA WhatsApp channel for instant updates when a story drops.
             </p>
           </div>
           <a

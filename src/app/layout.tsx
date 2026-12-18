@@ -20,25 +20,22 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "Sensational Media | FUTO Gist, As E Hot.",
-    template: "%s | Sensational Media",
+    default: "DE SENSATIONAL MEDIA | Hot Gist. Fresh As E Drop.",
+    template: "%s | DE SENSATIONAL MEDIA",
   },
-  description:
-    "Sensational Media is the fast, mobile-friendly home for FUTO gist, Naija entertainment, news, and sports.",
+  description: siteLinks.site.description,
   openGraph: {
-    title: "Sensational Media | FUTO Gist, As E Hot.",
-    description:
-      "Hot FUTO gist, Naija entertainment, news, and sports — fast on mobile and easy to share on WhatsApp.",
+    title: "DE SENSATIONAL MEDIA | Hot Gist. Fresh As E Drop.",
+    description: siteLinks.site.description,
     url: siteUrl,
-    siteName: "Sensational Media",
+    siteName: "DE SENSATIONAL MEDIA",
     locale: "en_NG",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Sensational Media | FUTO Gist, As E Hot.",
-    description:
-      "Hot FUTO gist, Naija entertainment, news, and sports — fast on mobile and easy to share on WhatsApp.",
+    title: "DE SENSATIONAL MEDIA | Hot Gist. Fresh As E Drop.",
+    description: siteLinks.site.description,
   },
 };
 

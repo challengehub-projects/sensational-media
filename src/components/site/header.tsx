@@ -47,13 +47,20 @@ export function Header() {
   return (
     <header className="sticky top-0 z-50 border-b border-black/10 bg-white/95 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-6">
-        <Link href="/" className="shrink-0 leading-none" aria-label="Sensational Media home">
-          <span className="block text-[1.35rem] font-black tracking-tight text-[#C99700] sm:text-2xl">
-            SENSATIONAL
-          </span>
-          <span className="-mt-0.5 block text-[1.35rem] font-black tracking-tight text-[#0B0B0B] sm:text-2xl">
-            MEDIA
-          </span>
+        <Link href="/" className="shrink-0" aria-label="DE SENSATIONAL MEDIA home">
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#C99700]/35 bg-[#0B0B0B] text-[10px] font-black tracking-[0.08em] text-[#C99700] shadow-sm sm:h-10 sm:w-10 sm:text-[11px]">
+              DE
+            </div>
+            <div className="leading-none">
+              <span className="block text-[1.05rem] font-black tracking-tight text-[#C99700] sm:text-[1.45rem]">
+                SENSATIONAL
+              </span>
+              <span className="-mt-0.5 block text-[1.05rem] font-black tracking-tight text-[#0B0B0B] sm:text-[1.45rem]">
+                MEDIA
+              </span>
+            </div>
+          </div>
         </Link>
 
         <form onSubmit={onSubmit} className="ml-auto hidden w-full max-w-xs md:block lg:max-w-sm">
