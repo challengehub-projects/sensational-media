@@ -204,6 +204,11 @@ async function uploadOneImage(file: File): Promise<string> {
     error?: { message?: string };
   };
   if (!res.ok || !data.secure_url) {
+    if (res.status === 401) {
+      throw new Error(
+        "Cloudinary rejected the signature. The CLOUDINARY_API_SECRET on the server does not match the API key — update it in Render and redeploy.",
+      );
+    }
     throw new Error(data.error?.message || "Image upload failed");
   }
   return data.secure_url;
