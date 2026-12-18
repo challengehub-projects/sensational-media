@@ -342,11 +342,11 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
         showFeedback(
           "success",
           "Reply posted",
-          `${replyingToName ? `Your reply to ${replyingToName} is ` : "Your reply is "}waiting for approval.`,
+          `${replyingToName ? `Your reply to ${replyingToName} ` : "Your reply "}is live for everyone.`,
         );
       } else {
         setComments((prev) => [next, ...prev]);
-        showFeedback("success", "Comment posted", "Your comment is waiting for approval.");
+        showFeedback("success", "Comment posted", "Your comment is live for everyone.");
       }
       setBody("");
       setReplyTo(null);
@@ -367,11 +367,11 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     try {
       const updated = await engagementApi.updateComment(id, { body: trimmed, deviceId });
       setComments((prev) =>
-        updateCommentTree(prev, id, { ...updated, mine: true, status: "pending" }),
+        updateCommentTree(prev, id, { ...updated, mine: true, status: "approved" }),
       );
       setEditingId(null);
       setEditBody("");
-      showFeedback("success", "Edit sent", "Your edit will show again after approval.");
+      showFeedback("success", "Edit saved", "Your comment was updated and is still live.");
     } catch (err) {
       showFeedback("error", "Edit not saved", err instanceof Error ? err.message : "Could not edit your comment.");
     } finally {
