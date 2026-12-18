@@ -9,16 +9,22 @@ import {
 } from "@/data/posts";
 import type { Category, Comment, Post } from "@/lib/types";
 
-const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/$/, "");
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "https://dsm-server-gu92.onrender.com"
+).replace(/\/$/, "");
 const DEFAULT_COVER =
   "https://images.unsplash.com/photo-1523580494863-6f3031224c94?auto=format&fit=crop&w=1200&q=80";
 
 type ApiRow = Record<string, unknown>;
 
 async function api<T>(path: string): Promise<T | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
+
   try {
     const res = await fetch(`${API_URL}${path}`, {
       next: { revalidate: 30, tags: ["posts"] },
+      signal: controller.signal,
     });
     if (!res.ok) return null;
     const json = (await res.json()) as { ok?: boolean; data?: T };
@@ -26,6 +32,8 @@ async function api<T>(path: string): Promise<T | null> {
   } catch {
     // The local demo content keeps the site alive if the API is still booting.
     return null;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
