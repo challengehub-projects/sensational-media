@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Comment, CommentMode } from "@/lib/types";
 import { engagementApi, getDeviceId } from "@/lib/engagement-api";
+import { refreshCommentCounts } from "@/lib/comment-count-store";
+import { setViewCount } from "@/lib/engagement-store";
 import { formatCount, formatDate } from "@/lib/utils";
 
 type Props = {
@@ -206,14 +208,16 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   }, [deviceId, loadComments]);
 
   useEffect(() => {
-    if (!slug || !deviceId || typeof window === "undefined") return;
-    const key = `dsm_view_${slug}`;
-    if (window.sessionStorage.getItem(key)) return;
-    window.sessionStorage.setItem(key, "1");
+    if (!slug || !deviceId) return;
+    // The backend dedupes by browser, so this returns the current count even
+    // on repeat visits without inflating it.
     queueMicrotask(() => {
       void engagementApi
         .trackView(slug, deviceId)
-        .then((result) => setViewsCount(result.views))
+        .then((result) => {
+          setViewsCount(result.views);
+          setViewCount(slug, result.views);
+        })
         .catch(() => undefined);
     });
   }, [slug, deviceId]);
@@ -350,6 +354,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
       }
       setBody("");
       setReplyTo(null);
+      void refreshCommentCounts();
     } catch (err) {
       showFeedback("error", "Comment not posted", err instanceof Error ? err.message : "Could not post your comment.");
     } finally {
@@ -391,6 +396,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
       await engagementApi.deleteComment(id, deviceId);
       setComments((prev) => removeCommentTree(prev, id));
       setDeleteTarget(null);
+      void refreshCommentCounts();
       showFeedback("success", "Comment deleted", "Your comment has been removed.");
     } catch (err) {
       showFeedback("error", "Delete failed", err instanceof Error ? err.message : "Could not delete your comment.");
@@ -628,7 +634,9 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-3">
-                    <p className="text-[11px] text-zinc-500">Be respectful. No spam/links.</p>
+                    <p className="text-xs font-extrabold uppercase tracking-wide text-[#8A6508]">
+                      Be respectful. No spam/links.
+                    </p>
                     <button type="submit" className="rounded-full bg-[#C99700] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#B38600]">
                       {replyTo ? "Reply" : "Post"}
                     </button>
@@ -772,13 +780,12 @@ function CommentItem({
 }) {
   const replies = comment.replies || [];
   const canNest = depth < 3;
-  const isPending = comment.status === "pending";
   const editing = editingId === comment.id;
   const busy = busyId === comment.id;
 
   return (
     <div className={depth > 0 ? "ml-4 border-l border-[#EEDFAF] pl-3 sm:ml-6" : ""}>
-      <article className={`flex gap-3 rounded-2xl px-3 py-3 sm:px-4 ${isPending ? "bg-amber-50" : "bg-zinc-50"}`}>
+      <article className="flex gap-3 rounded-2xl bg-zinc-50 px-3 py-3 sm:px-4">
         <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FFF4D6] text-xs font-black text-[#8A6508]">
           {comment.authorName.slice(0, 1).toUpperCase()}
         </div>
@@ -789,11 +796,6 @@ function CommentItem({
               {mine && (
                 <span className="rounded-full bg-[#C99700]/12 px-2 py-0.5 text-[9px] font-black uppercase text-[#8A6508]">
                   Yours
-                </span>
-              )}
-              {isPending && (
-                <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[9px] font-black uppercase text-amber-900">
-                  Pending
                 </span>
               )}
             </div>

@@ -3,7 +3,7 @@ import { siteLinks } from "@/lib/site-links";
 
 const socials = [
   {
-    name: "WhatsApp",
+    name: "WhatsApp channel",
     href: siteLinks.socials.whatsapp.href,
     icon: (
       <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden="true">
@@ -12,7 +12,7 @@ const socials = [
     ),
   },
   {
-    name: "Facebook",
+    name: "Facebook group",
     href: siteLinks.socials.facebook.href,
     icon: (
       <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden="true">
@@ -95,7 +95,7 @@ export function Footer() {
             Get hot gist straight in our groups. No noise, just the stories everyone is talking about.
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
-            <a href={siteLinks.groups.whatsapp.href} target="_blank" rel="noreferrer" className="inline-flex rounded-full bg-[#16A34A] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#12813B]">WhatsApp Group</a>
+            <a href={siteLinks.groups.whatsapp.href} target="_blank" rel="noreferrer" className="inline-flex rounded-full bg-[#16A34A] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#12813B]">WhatsApp Channel</a>
             <a href={siteLinks.groups.facebook.href} target="_blank" rel="noreferrer" className="inline-flex rounded-full bg-[#1877F2] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1468D1]">Facebook Group</a>
           </div>
         </div>

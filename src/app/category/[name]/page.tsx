@@ -9,6 +9,8 @@ const valid = new Set(Object.keys(CATEGORY_LABELS));
 
 type Props = { params: Promise<{ name: string }> };
 
+export const revalidate = 30;
+
 export function generateStaticParams() {
   return Object.keys(CATEGORY_LABELS).map((name) => ({ name }));
 }

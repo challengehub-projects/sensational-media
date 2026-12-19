@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Gallery } from "@/components/site/gallery";
 import { ShareBar } from "@/components/site/share-bar";
+import { LiveViews } from "@/components/site/live-views";
 import { PostEngagement } from "@/components/site/post-engagement";
 import { PostCard } from "@/components/site/post-card";
 import { posts } from "@/data/posts";
@@ -10,6 +11,8 @@ import { getPostBySlug, getRelatedPosts } from "@/lib/blog-data";
 import { CATEGORY_LABELS, categoryHref, formatDate } from "@/lib/utils";
 
 type Props = { params: Promise<{ slug: string }> };
+
+export const revalidate = 30;
 
 export function generateStaticParams() {
   return posts.map((p) => ({ slug: p.slug }));
@@ -82,7 +85,7 @@ export default async function PostPage({ params }: Props) {
             <span aria-hidden="true">•</span>
             <span>{post.readTimeMin} min read</span>
             <span aria-hidden="true">•</span>
-            <span>{post.views.toLocaleString()} views</span>
+            <LiveViews slug={post.slug} initialViews={post.views} />
           </div>
         </header>
 

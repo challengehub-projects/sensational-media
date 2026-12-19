@@ -106,6 +106,43 @@ function ToastStack({ items, onDismiss }: { items: Toast[]; onDismiss: (id: numb
   );
 }
 
+type ConfirmRequest = {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  onConfirm: () => void | Promise<void>;
+};
+
+function ConfirmDialog({
+  request,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  request: ConfirmRequest | null;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  if (!request) return null;
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center px-4" role="alertdialog" aria-modal="true" aria-labelledby="admin-confirm-title" aria-describedby="admin-confirm-copy">
+      <button type="button" aria-label="Cancel" onClick={onCancel} className="absolute inset-0 bg-black/55 backdrop-blur-sm" />
+      <div className="relative w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-50 text-2xl font-black text-red-600">!</div>
+        <h3 id="admin-confirm-title" className="mt-4 text-center text-xl font-black tracking-tight text-zinc-950">{request.title}</h3>
+        <p id="admin-confirm-copy" className="mt-2 text-center text-sm leading-6 text-zinc-500">{request.message}</p>
+        <div className="mt-6 flex gap-3">
+          <button type="button" onClick={onCancel} className="flex-1 rounded-full border border-black/10 bg-white px-4 py-3 text-sm font-bold text-zinc-700 transition hover:bg-zinc-50">Cancel</button>
+          <button type="button" disabled={busy} onClick={onConfirm} className="flex-1 rounded-full bg-red-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-red-700 disabled:opacity-50">
+            {busy ? "Working…" : request.confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function isCloudinaryUrl(url: string) {
   return url.includes("res.cloudinary.com/") && url.includes("/image/upload/");
 }
@@ -149,6 +186,8 @@ export function AdminDashboard() {
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
   const [pendingDeletes, setPendingDeletes] = useState<string[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [posts, setPosts] = useState<AdminPost[]>([]);
   const [comments, setComments] = useState<PendingComment[]>([]);
@@ -211,6 +250,21 @@ export function AdminDashboard() {
     const results = await Promise.allSettled(clean.map((url) => adminApi.deleteImage(url)));
     return results.filter((r) => r.status === "fulfilled").length;
   }, []);
+
+  function askConfirm(request: ConfirmRequest) {
+    setConfirmRequest(request);
+  }
+
+  async function runConfirm() {
+    if (!confirmRequest || confirmBusy) return;
+    setConfirmBusy(true);
+    try {
+      await confirmRequest.onConfirm();
+    } finally {
+      setConfirmRequest(null);
+      setConfirmBusy(false);
+    }
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -349,17 +403,23 @@ export function AdminDashboard() {
   }
 
   function removeGallery(item: { url: string; alt: string }) {
-    if (!window.confirm(`Remove “${item.alt || "this image"}” from the gallery?`)) return;
-    queueDelete(item.url);
-    setForm((f) => {
-      const gallery = f.gallery.filter((g) => g.url !== item.url);
-      return {
-        ...f,
-        gallery,
-        coverImage: f.coverImage === item.url ? gallery[0]?.url || DEFAULT_COVER : f.coverImage,
-      };
+    askConfirm({
+      title: "Remove this image?",
+      message: `“${item.alt || "This image"}” will leave the gallery. If it is on Cloudinary, it will be deleted when you save.`,
+      confirmLabel: "Remove image",
+      onConfirm: () => {
+        queueDelete(item.url);
+        setForm((f) => {
+          const gallery = f.gallery.filter((g) => g.url !== item.url);
+          return {
+            ...f,
+            gallery,
+            coverImage: f.coverImage === item.url ? gallery[0]?.url || DEFAULT_COVER : f.coverImage,
+          };
+        });
+        notify("Image removed. It will be deleted from Cloudinary when you save.", "info");
+      },
     });
-    notify("Image removed. It will be deleted from Cloudinary when you save.", "info");
   }
 
   async function save(status: FormState["status"]) {
@@ -451,41 +511,45 @@ export function AdminDashboard() {
     }
   }
 
-  async function removePost(post: AdminPost) {
-    if (!window.confirm(`Delete “${post.title}”? This and its images cannot be undone.`)) return;
-    try {
-      await adminApi.deletePost(post.id);
-      const removed = await removeImages([post.coverImage, ...(post.gallery ?? []).map((g) => g.url)]);
-      if (editingId === post.id) resetForm();
-      await load();
-      notify(
-        `Post deleted.${removed ? ` ${removed} Cloudinary image${removed === 1 ? "" : "s"} removed.` : ""}`,
-        "info",
-      );
-    } catch (err) {
-      flag(err);
-    }
+  function removePost(post: AdminPost) {
+    askConfirm({
+      title: "Delete this post?",
+      message: `“${post.title}” and its images will be removed. This cannot be undone.`,
+      confirmLabel: "Delete post",
+      onConfirm: async () => {
+        try {
+          await adminApi.deletePost(post.id);
+          const removed = await removeImages([post.coverImage, ...(post.gallery ?? []).map((g) => g.url)]);
+          if (editingId === post.id) resetForm();
+          await load();
+          notify(
+            `Post deleted.${removed ? ` ${removed} Cloudinary image${removed === 1 ? "" : "s"} removed.` : ""}`,
+            "info",
+          );
+        } catch (err) {
+          flag(err);
+        }
+      },
+    });
   }
 
-  async function moderate(id: string, status: "approved" | "rejected") {
-    try {
-      await adminApi.moderateComment(id, status);
-      await load();
-      notify(status === "approved" ? "Comment approved." : "Comment rejected.", "info");
-    } catch (err) {
-      flag(err);
-    }
-  }
 
-  async function removeComment(id: string) {
-    if (!window.confirm("Delete this comment?")) return;
-    try {
-      await adminApi.deleteComment(id);
-      await load();
-      notify("Comment deleted.", "info");
-    } catch (err) {
-      flag(err);
-    }
+
+  function removeComment(id: string) {
+    askConfirm({
+      title: "Delete this comment?",
+      message: "The comment will be removed permanently.",
+      confirmLabel: "Delete comment",
+      onConfirm: async () => {
+        try {
+          await adminApi.deleteComment(id);
+          await load();
+          notify("Comment deleted.", "info");
+        } catch (err) {
+          flag(err);
+        }
+      },
+    });
   }
 
   async function sendPush(e: React.FormEvent) {
@@ -575,6 +639,12 @@ export function AdminDashboard() {
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
       <ToastStack items={toasts} onDismiss={dismissToast} />
+      <ConfirmDialog
+        request={confirmRequest}
+        busy={confirmBusy}
+        onCancel={() => setConfirmRequest(null)}
+        onConfirm={() => void runConfirm()}
+      />
       <section className="overflow-hidden rounded-3xl bg-[#0B0B0B] px-6 py-7 text-white sm:px-9">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div>
@@ -1126,9 +1196,10 @@ export function AdminDashboard() {
 
       {tab === "comments" && (
         <section className="mt-7 rounded-3xl border border-black/10 bg-white p-5 sm:p-7">
-          <h2 className="text-xl font-black tracking-tight text-zinc-950">Pending comments</h2>
+          <h2 className="text-xl font-black tracking-tight text-zinc-950">Comments</h2>
+          <p className="mt-1 text-sm text-zinc-500">Comments go live automatically. Delete anything foul or spammy here.</p>
           <div className="mt-5 space-y-3">
-            {comments.length === 0 && <p className="text-sm text-zinc-500">All caught up. No comments waiting.</p>}
+            {comments.length === 0 && <p className="text-sm text-zinc-500">No comments to review.</p>}
             {comments.map((c) => (
               <article key={c.id} className="rounded-2xl border border-black/8 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1137,12 +1208,6 @@ export function AdminDashboard() {
                 </div>
                 <p className="mt-2 text-sm leading-6 text-zinc-700">{c.body}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <button className={btnPrimary} onClick={() => void moderate(c.id, "approved")}>
-                    Approve
-                  </button>
-                  <button className={btnGhost} onClick={() => void moderate(c.id, "rejected")}>
-                    Reject
-                  </button>
                   <button className={btnGhost} onClick={() => void removeComment(c.id)}>
                     Delete
                   </button>

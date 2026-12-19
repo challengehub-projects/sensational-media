@@ -7,6 +7,15 @@
 
 const env = process.env;
 
+const WHATSAPP_CHANNEL_URL = "https://whatsapp.com/channel/0029VaBIAGoI1rcp3klZOb30";
+const FACEBOOK_GROUP_URL = "https://www.facebook.com/share/g/1FDQsyd7Hd/?mibextid=wwXIfr";
+
+function liveUrl(value: string | undefined, fallback: string) {
+  const url = value?.trim();
+  if (!url || !/^https?:\/\//i.test(url) || /REPLACE/i.test(url)) return fallback;
+  return url;
+}
+
 export const siteLinks = {
   site: {
     name: "DE SENSATIONAL MEDIA",
@@ -18,26 +27,26 @@ export const siteLinks = {
   },
   groups: {
     whatsapp: {
-      label: "Join WhatsApp group",
-      href: env.NEXT_PUBLIC_WHATSAPP_GROUP_URL || "https://chat.whatsapp.com/REPLACE",
+      label: "Join WhatsApp channel",
+      href: liveUrl(env.NEXT_PUBLIC_WHATSAPP_GROUP_URL, WHATSAPP_CHANNEL_URL),
     },
     whatsappChannel: {
       label: "Join WhatsApp channel",
-      href: env.NEXT_PUBLIC_WHATSAPP_CHANNEL_URL || env.NEXT_PUBLIC_WHATSAPP_GROUP_URL || "https://chat.whatsapp.com/REPLACE",
+      href: liveUrl(env.NEXT_PUBLIC_WHATSAPP_CHANNEL_URL, WHATSAPP_CHANNEL_URL),
     },
     facebook: {
       label: "Join Facebook group",
-      href: env.NEXT_PUBLIC_FACEBOOK_GROUP_URL || "https://facebook.com/groups/REPLACE",
+      href: liveUrl(env.NEXT_PUBLIC_FACEBOOK_GROUP_URL, FACEBOOK_GROUP_URL),
     },
   },
   socials: {
     whatsapp: {
-      label: "WhatsApp",
-      href: env.NEXT_PUBLIC_WHATSAPP_GROUP_URL || "https://chat.whatsapp.com/REPLACE",
+      label: "WhatsApp channel",
+      href: liveUrl(env.NEXT_PUBLIC_WHATSAPP_CHANNEL_URL, WHATSAPP_CHANNEL_URL),
     },
     facebook: {
-      label: "Facebook",
-      href: env.NEXT_PUBLIC_FACEBOOK_GROUP_URL || "https://facebook.com/groups/REPLACE",
+      label: "Facebook group",
+      href: liveUrl(env.NEXT_PUBLIC_FACEBOOK_GROUP_URL, FACEBOOK_GROUP_URL),
     },
     instagram: {
       label: "Instagram",

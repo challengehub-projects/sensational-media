@@ -7,6 +7,8 @@ import { getHeroPost, getLatestPosts, getTrendingPosts } from "@/lib/blog-data";
 import { CATEGORY_LABELS, formatDate } from "@/lib/utils";
 import { siteLinks } from "@/lib/site-links";
 
+export const revalidate = 30;
+
 export default async function Home() {
   const [hero, latestAll, trending] = await Promise.all([
     getHeroPost(),
@@ -85,14 +87,24 @@ export default async function Home() {
               Join the DE SENSATIONAL MEDIA WhatsApp channel for instant updates when a story drops.
             </p>
           </div>
-          <a
-            href={siteLinks.groups.whatsappChannel.href}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center justify-center rounded-full bg-[#16A34A] px-6 py-3 text-sm font-semibold text-white hover:bg-[#12813B]"
-          >
-            Join WhatsApp Channel
-          </a>
+          <div className="flex flex-wrap gap-3">
+            <a
+              href={siteLinks.groups.whatsappChannel.href}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center rounded-full bg-[#16A34A] px-6 py-3 text-sm font-semibold text-white hover:bg-[#12813B]"
+            >
+              Join WhatsApp Channel
+            </a>
+            <a
+              href={siteLinks.groups.facebook.href}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center rounded-full bg-[#1877F2] px-6 py-3 text-sm font-semibold text-white hover:bg-[#1468D1]"
+            >
+              Join Facebook Group
+            </a>
+          </div>
         </div>
       </section>
     </main>
