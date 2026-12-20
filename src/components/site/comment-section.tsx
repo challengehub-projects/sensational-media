@@ -16,6 +16,7 @@ export function CommentSection({
     initialComments.filter((c) => c.status === "approved"),
   );
   const [name, setName] = useState("");
+  const [identityReady, setIdentityReady] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [body, setBody] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -23,6 +24,7 @@ export function CommentSection({
 
   useEffect(() => {
     setName(saveGuestName());
+    setIdentityReady(true);
   }, []);
 
   function commitName() {
@@ -76,7 +78,15 @@ export function CommentSection({
         </div>
       ) : (
         <form onSubmit={onSubmit} className="mt-5 space-y-3">
-          {editingName ? (
+          {!identityReady ? (
+            <div className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl bg-zinc-50 px-3 py-2" aria-hidden="true">
+              <div className="flex items-center gap-2">
+                <div className="h-7 w-7 rounded-full bg-zinc-200" />
+                <div className="h-3 w-32 rounded-full bg-zinc-200" />
+              </div>
+              <div className="h-3 w-10 rounded-full bg-zinc-200" />
+            </div>
+          ) : editingName ? (
             <div className="rounded-xl border border-black/10 bg-zinc-50 px-3 py-2.5">
               <label htmlFor="comment-name" className="mb-1.5 block text-xs font-bold text-zinc-700">
                 Name (optional)

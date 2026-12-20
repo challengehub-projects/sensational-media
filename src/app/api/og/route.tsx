@@ -4,7 +4,7 @@ import path from "node:path";
 import { getPostBySlug } from "@/lib/blog-data";
 import { CATEGORY_LABELS } from "@/lib/utils";
 import { siteLinks } from "@/lib/site-links";
-import type { Category } from "@/lib/types";
+import type { Category, Post } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -23,9 +23,13 @@ async function logoDataUrl() {
 
 async function imageAsDataUrl(url: string) {
   try {
-    const res = await fetch(url, { cache: "force-cache" });
+    const res = await fetch(url, {
+      cache: "force-cache",
+      signal: AbortSignal.timeout(8000),
+    });
     if (!res.ok) return null;
     const contentType = res.headers.get("content-type") || "image/jpeg";
+    if (!contentType.startsWith("image/")) return null;
     const buf = Buffer.from(await res.arrayBuffer());
     // avoid huge payloads
     if (buf.byteLength > 4_500_000) return null;
@@ -35,11 +39,31 @@ async function imageAsDataUrl(url: string) {
   }
 }
 
+/** Cover image first, then the first image inside the post content/gallery. */
+function imageCandidates(post: Post | null | undefined): string[] {
+  if (!post) return [];
+  const fromBody = post.body.flatMap((paragraph) => {
+    const urls = paragraph.match(/https?:\/\/[^\s"')<>]+/g) ?? [];
+    return urls.filter((url) => /\.(jpe?g|png|webp|gif)(\?|$)/i.test(url));
+  });
+  return [post.coverImage, ...fromBody, ...post.gallery.map((item) => item.url)].filter(
+    (url): url is string => /^https?:\/\//i.test(url || ""),
+  );
+}
+
+async function firstUsableImage(post: Post | null | undefined): Promise<string | null> {
+  for (const url of imageCandidates(post)) {
+    const data = await imageAsDataUrl(url);
+    if (data) return data;
+  }
+  return null;
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const slug = searchParams.get("slug") || "";
   const [post, logoSrc] = await Promise.all([getPostBySlug(slug), logoDataUrl()]);
-  const coverSrc = post?.coverImage ? await imageAsDataUrl(post.coverImage) : null;
+  const coverSrc = await firstUsableImage(post);
 
   const title = post?.title || "DE SENSATIONAL MEDIA";
   const category = post ? (CATEGORY_LABELS[post.category as Category] || "Hot Gist") : "Hot Gist. Fresh As E Drop.";
@@ -54,7 +78,9 @@ export async function GET(request: Request) {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          background: "#0B0B0B",
+          background: coverSrc
+            ? "#0B0B0B"
+            : "linear-gradient(135deg, #E11D2A 0%, #7F0A12 42%, #1F2937 100%)",
           color: "white",
           fontFamily: "Arial, sans-serif",
           position: "relative",

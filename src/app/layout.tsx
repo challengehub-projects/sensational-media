@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Header } from "@/components/site/header";
 import { Footer } from "@/components/site/footer";
+import { RealtimeSync } from "@/components/site/realtime-sync";
 import { siteLinks } from "@/lib/site-links";
 
 const geistSans = Geist({
@@ -58,6 +59,7 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-[#FCFCFC] text-zinc-900">
+        <RealtimeSync />
         <Header />
         <div className="flex-1">{children}</div>
         <Footer />

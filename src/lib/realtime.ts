@@ -1,0 +1,106 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
+export type RealtimeMessage =
+  | { type: "comments"; slug: string; action: "created" | "updated" | "deleted"; id?: string }
+  | { type: "post"; slug: string; action: "likes" | "views"; value: number }
+  | { type: "content" };
+
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "https://dsm-server-gu92.onrender.com"
+).replace(/\/$/, "");
+const WS_URL = `${API_URL.replace(/^http/, "ws")}/api/realtime`;
+
+type Handler = (message: RealtimeMessage) => void;
+
+const globalHandlers = new Set<Handler>();
+const roomHandlers = new Map<string, Set<Handler>>();
+let socket: WebSocket | null = null;
+let reconnectTimer: number | null = null;
+let attempts = 0;
+
+function sendSubscribe(slug: string) {
+  if (socket?.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({ type: "subscribe", slug }));
+  }
+}
+
+function connect() {
+  if (typeof window === "undefined" || socket) return;
+  try {
+    socket = new WebSocket(WS_URL);
+  } catch {
+    scheduleReconnect();
+    return;
+  }
+
+  socket.onopen = () => {
+    attempts = 0;
+    for (const slug of roomHandlers.keys()) sendSubscribe(slug);
+  };
+
+  socket.onmessage = (event) => {
+    let message: RealtimeMessage;
+    try {
+      message = JSON.parse(String(event.data)) as RealtimeMessage;
+    } catch {
+      return;
+    }
+    for (const handler of globalHandlers) handler(message);
+    if ("slug" in message) {
+      for (const handler of roomHandlers.get(message.slug) ?? []) handler(message);
+    }
+  };
+
+  socket.onclose = () => {
+    socket = null;
+    scheduleReconnect();
+  };
+
+  socket.onerror = () => {
+    socket?.close();
+  };
+}
+
+function scheduleReconnect() {
+  if (typeof window === "undefined" || reconnectTimer) return;
+  attempts += 1;
+  const delay = Math.min(1000 * 2 ** Math.min(attempts - 1, 4), 15_000);
+  reconnectTimer = window.setTimeout(() => {
+    reconnectTimer = null;
+    connect();
+  }, delay);
+}
+
+/** Subscribe to all realtime events, or only events for one post slug. */
+export function onRealtime(handler: Handler, slug?: string): () => void {
+  if (slug) {
+    if (!roomHandlers.has(slug)) roomHandlers.set(slug, new Set());
+    roomHandlers.get(slug)!.add(handler);
+    sendSubscribe(slug);
+  } else {
+    globalHandlers.add(handler);
+  }
+  connect();
+
+  return () => {
+    if (slug) {
+      roomHandlers.get(slug)?.delete(handler);
+      if (!roomHandlers.get(slug)?.size) roomHandlers.delete(slug);
+    } else {
+      globalHandlers.delete(handler);
+    }
+    if (!globalHandlers.size && !roomHandlers.size && socket) {
+      socket.close();
+      socket = null;
+    }
+  };
+}
+
+/** React helper: keeps the latest handler without re-opening the socket. */
+export function useRealtime(handler: Handler, slug?: string) {
+  const ref = useRef(handler);
+  ref.current = handler;
+  useEffect(() => onRealtime((message) => ref.current(message), slug), [slug]);
+}

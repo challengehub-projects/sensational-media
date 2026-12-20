@@ -9,6 +9,7 @@ import { PostCard } from "@/components/site/post-card";
 import { posts } from "@/data/posts";
 import { getPostBySlug, getRelatedPosts } from "@/lib/blog-data";
 import { CATEGORY_LABELS, categoryHref, formatDate } from "@/lib/utils";
+import { siteLinks } from "@/lib/site-links";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -22,10 +23,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const post = await getPostBySlug(slug);
   if (!post) return { title: "Post not found" };
-  const url = `/post/${post.slug}`;
-  // Social apps (WhatsApp/Facebook/X/etc.) use this as the main preview image.
-  // The OG route renders the post photo with DE SENSATIONAL MEDIA watermark/logo.
-  const image = `/api/og?slug=${encodeURIComponent(post.slug)}`;
+  const siteUrl = siteLinks.site.url.replace(/\/$/, "");
+  const url = `${siteUrl}/post/${post.slug}`;
+  // One absolute 1200x630 image for WhatsApp, Facebook, Instagram, X, LinkedIn, etc.
+  // The OG route uses the post cover (or first content image) and keeps the branding.
+  const image = `${siteUrl}/api/og?slug=${encodeURIComponent(post.slug)}`;
   return {
     title: post.title,
     description: post.excerpt,
@@ -36,15 +38,26 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       url,
       type: "article",
       siteName: "DE SENSATIONAL MEDIA",
+      locale: "en_NG",
       publishedTime: post.publishedAt,
       authors: [post.author],
-      images: [{ url: image, width: 1200, height: 630, alt: post.title }],
+      images: [
+        {
+          url: image,
+          secureUrl: image,
+          type: "image/png",
+          width: 1200,
+          height: 630,
+          alt: post.title,
+        },
+      ],
     },
     twitter: {
       card: "summary_large_image",
+      site: "@desensationalmedia",
       title: post.title,
       description: post.excerpt,
-      images: [image],
+      images: [{ url: image, alt: post.title }],
     },
   };
 }

@@ -7,6 +7,7 @@ import { refreshCommentCounts } from "@/lib/comment-count-store";
 import { setViewCount } from "@/lib/engagement-store";
 import { formatCount, formatDate } from "@/lib/utils";
 import { avatarTone, saveGuestName } from "@/lib/guest-identity";
+import { useRealtime } from "@/lib/realtime";
 
 type Props = {
   slug: string;
@@ -170,6 +171,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [visibleCount, setVisibleCount] = useState(20);
   const [name, setName] = useState("");
+  const [identityReady, setIdentityReady] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [body, setBody] = useState("");
   const [replyTo, setReplyTo] = useState<string | null>(null);
@@ -204,9 +206,9 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     return `${window.location.origin}/post/${slug}`;
   }, [slug]);
 
-  const loadComments = useCallback(async (silent = true) => {
+  const loadComments = useCallback(async (silent = true, withSkeleton = false) => {
     if (!deviceId) return;
-    setCommentsLoading(true);
+    if (withSkeleton) setCommentsLoading(true);
     try {
       const items = await engagementApi.listComments(slug, deviceId);
       setComments(normalizeComments(items));
@@ -220,27 +222,35 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
       }
       // otherwise keep existing/server-rendered comments
     } finally {
-      setCommentsLoading(false);
+      if (withSkeleton) setCommentsLoading(false);
     }
   }, [deviceId, slug, showFeedback]);
+
+  useRealtime((message) => {
+    if (message.type === "comments" && message.slug === slug) {
+      void loadComments(true);
+      return;
+    }
+    if (message.type === "post" && message.slug === slug) {
+      if (message.action === "likes") setLikesCount(message.value);
+      if (message.action === "views") {
+        setViewsCount(message.value);
+        setViewCount(slug, message.value);
+      }
+    }
+  }, slug);
 
   useEffect(() => {
     queueMicrotask(() => {
       setDeviceId(getDeviceId());
       setName(saveGuestName());
+      setIdentityReady(true);
       if (!slug) return;
       const savedLike = window.localStorage.getItem(`dsm_like_${slug}`) === "1";
       likedRef.current = savedLike;
       setLiked(savedLike);
     });
   }, [slug]);
-
-  useEffect(() => {
-    if (!deviceId) return;
-    queueMicrotask(() => {
-      void loadComments(true);
-    });
-  }, [deviceId, loadComments]);
 
   useEffect(() => {
     if (!slug || !deviceId) return;
@@ -327,8 +337,9 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     closeTimer.current = null;
     setClosing(false);
     setVisibleCount(20);
-    setCommentsLoading(true);
-    void loadComments(true);
+    const withSkeleton = comments.length === 0;
+    setCommentsLoading(withSkeleton);
+    void loadComments(true, withSkeleton);
     setOpen(true);
   }
 
@@ -655,7 +666,15 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                       </button>
                     </div>
                   )}
-                  {editingName ? (
+                  {!identityReady ? (
+                    <div className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl bg-zinc-50 px-3 py-2" aria-hidden="true">
+                      <div className="flex items-center gap-2">
+                        <div className="h-7 w-7 rounded-full bg-zinc-200" />
+                        <div className="h-3 w-32 rounded-full bg-zinc-200" />
+                      </div>
+                      <div className="h-3 w-10 rounded-full bg-zinc-200" />
+                    </div>
+                  ) : editingName ? (
                     <div className="rounded-xl border border-black/10 bg-zinc-50 px-3 py-2.5">
                       <label htmlFor="modal-comment-name" className="mb-1.5 block text-xs font-bold text-zinc-700">
                         Name (optional)
