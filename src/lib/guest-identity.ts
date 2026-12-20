@@ -1,3 +1,7 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+
 const GUEST_NAME_KEY = "dsm_guest_name";
 
 export type AvatarTone = {
@@ -21,16 +25,30 @@ const AVATAR_TONES: AvatarTone[] = [
   { bg: "bg-[#FAF5FF]", text: "text-[#9333EA]", ring: "ring-[#E9D5FF]" },
 ];
 
+let cachedName: string | null = null;
+const listeners = new Set<() => void>();
+
+function notify() {
+  for (const listener of listeners) listener();
+}
+
 /** Guest names are always exactly: Guest_ + 4 random digits. */
 export function generateGuestName(): string {
   const digits = Math.floor(1000 + Math.random() * 9000);
   return `Guest_${digits}`;
 }
 
-export function getSavedGuestName(): string | null {
+function readStoredName(): string | null {
   if (typeof window === "undefined") return null;
-  const saved = window.localStorage.getItem(GUEST_NAME_KEY)?.trim();
-  return saved || null;
+  try {
+    return window.localStorage.getItem(GUEST_NAME_KEY)?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export function getSavedGuestName(): string | null {
+  return cachedName ?? readStoredName();
 }
 
 /** Uses a custom name when provided. Otherwise keeps the saved guest name, or creates one. */
@@ -38,9 +56,49 @@ export function saveGuestName(name?: string): string {
   const custom = name?.trim().slice(0, 80);
   const finalName = custom || getSavedGuestName() || generateGuestName();
   if (typeof window !== "undefined") {
-    window.localStorage.setItem(GUEST_NAME_KEY, finalName);
+    try {
+      window.localStorage.setItem(GUEST_NAME_KEY, finalName);
+    } catch {
+      // Storage can be blocked; the in-memory name still works for this visit.
+    }
   }
+  cachedName = finalName;
+  notify();
   return finalName;
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  // Initialise once on the client after hydration, without a setState-in-effect.
+  if (typeof window !== "undefined" && cachedName === null) {
+    const stored = readStoredName();
+    cachedName = stored || generateGuestName();
+    if (!stored) {
+      try {
+        window.localStorage.setItem(GUEST_NAME_KEY, cachedName);
+      } catch {
+        // ignore blocked storage
+      }
+    }
+    notify();
+  }
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function getSnapshot() {
+  return cachedName;
+}
+
+function getServerSnapshot() {
+  return null;
+}
+
+/** Hydration-safe guest identity: "" until the saved name is read on the client. */
+export function useGuestName() {
+  const name = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  return { name: name ?? "", ready: name !== null };
 }
 
 /** Same name always gets the same color. */

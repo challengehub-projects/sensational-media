@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Comment, CommentMode } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
-import { avatarTone, saveGuestName } from "@/lib/guest-identity";
+import { avatarTone, saveGuestName, useGuestName } from "@/lib/guest-identity";
 
 export function CommentSection({
   initialComments,
@@ -15,26 +15,20 @@ export function CommentSection({
   const [comments, setComments] = useState<Comment[]>(
     initialComments.filter((c) => c.status === "approved"),
   );
-  const [name, setName] = useState("");
-  const [identityReady, setIdentityReady] = useState(false);
+  const { name, ready: identityReady } = useGuestName();
+  const [nameDraft, setNameDraft] = useState("");
   const [editingName, setEditingName] = useState(false);
   const [body, setBody] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const nameTone = avatarTone(name || "Guest");
 
-  useEffect(() => {
-    setName(saveGuestName());
-    setIdentityReady(true);
-  }, []);
-
   function commitName() {
-    const finalName = saveGuestName(name);
-    setName(finalName);
+    saveGuestName(nameDraft);
     setEditingName(false);
   }
 
   function cancelNameChange() {
-    setName(saveGuestName());
+    setNameDraft(name);
     setEditingName(false);
   }
 
@@ -45,8 +39,7 @@ export function CommentSection({
       setNotice("Write a real comment first.");
       return;
     }
-    const finalName = saveGuestName(name);
-    setName(finalName);
+    const finalName = name || saveGuestName();
     setEditingName(false);
     const next: Comment = {
       id: `local-${Date.now()}`,
@@ -94,8 +87,8 @@ export function CommentSection({
               <div className="flex flex-wrap gap-2">
                 <input
                   id="comment-name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
@@ -139,7 +132,10 @@ export function CommentSection({
               </div>
               <button
                 type="button"
-                onClick={() => setEditingName(true)}
+                onClick={() => {
+                  setNameDraft(name);
+                  setEditingName(true);
+                }}
                 className="shrink-0 text-xs font-bold text-[#A86F00] hover:underline"
               >
                 Change

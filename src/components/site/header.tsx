@@ -107,18 +107,22 @@ export function Header() {
   useEffect(() => {
     const query = trimmed.toLowerCase();
     if (query.length < 2) {
-      setSuggestions([]);
-      setLoading(false);
-      setActiveIndex(-1);
+      queueMicrotask(() => {
+        setSuggestions([]);
+        setLoading(false);
+        setActiveIndex(-1);
+      });
       return;
     }
 
     // Instant client cache: avoids refetching for the same typed query.
     const cached = suggestCache.get(query);
     if (cached) {
-      setSuggestions(cached);
-      setLoading(false);
-      setOpen(true);
+      queueMicrotask(() => {
+        setSuggestions(cached);
+        setLoading(false);
+        setOpen(true);
+      });
       return;
     }
 

@@ -106,6 +106,8 @@ export function onRealtime(handler: Handler, slug?: string): () => void {
 /** React helper: keeps the latest handler without re-opening the socket. */
 export function useRealtime(handler: Handler, slug?: string) {
   const ref = useRef(handler);
-  ref.current = handler;
+  useEffect(() => {
+    ref.current = handler;
+  }, [handler]);
   useEffect(() => onRealtime((message) => ref.current(message), slug), [slug]);
 }

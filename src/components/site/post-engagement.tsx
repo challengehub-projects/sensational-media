@@ -6,7 +6,7 @@ import { engagementApi, getDeviceId } from "@/lib/engagement-api";
 import { refreshCommentCounts } from "@/lib/comment-count-store";
 import { setViewCount } from "@/lib/engagement-store";
 import { formatCount, formatDate } from "@/lib/utils";
-import { avatarTone, saveGuestName } from "@/lib/guest-identity";
+import { avatarTone, saveGuestName, useGuestName } from "@/lib/guest-identity";
 import { useRealtime } from "@/lib/realtime";
 
 type Props = {
@@ -170,8 +170,8 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   const [commentsLoading, setCommentsLoading] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [visibleCount, setVisibleCount] = useState(20);
-  const [name, setName] = useState("");
-  const [identityReady, setIdentityReady] = useState(false);
+  const { name, ready: identityReady } = useGuestName();
+  const [nameDraft, setNameDraft] = useState("");
   const [editingName, setEditingName] = useState(false);
   const [body, setBody] = useState("");
   const [replyTo, setReplyTo] = useState<string | null>(null);
@@ -186,7 +186,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   const [likedComments, setLikedComments] = useState<Record<string, boolean>>({});
   const likedCommentsRef = useRef<Record<string, boolean>>({});
 
-  function showFeedback(kind: Feedback["kind"], title: string, message: string) {
+  const showFeedback = useCallback((kind: Feedback["kind"], title: string, message: string) => {
     const m = message.toLowerCase();
     const clean =
       m.includes("failed to fetch") || m.includes("networkerror") || m.includes("load failed")
@@ -195,7 +195,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
           ? "The server is taking a bit longer than usual. Please try again in a moment."
           : message;
     setFeedback({ kind, title, message: clean });
-  }
+  }, []);
 
   const totalComments = useMemo(() => countComments(comments), [comments]);
   const replyingToName = useMemo(() => (replyTo ? findAuthor(comments, replyTo) : null), [replyTo, comments]);
@@ -243,8 +243,6 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   useEffect(() => {
     queueMicrotask(() => {
       setDeviceId(getDeviceId());
-      setName(saveGuestName());
-      setIdentityReady(true);
       if (!slug) return;
       const savedLike = window.localStorage.getItem(`dsm_like_${slug}`) === "1";
       likedRef.current = savedLike;
@@ -368,13 +366,12 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   }
 
   function commitName() {
-    const finalName = saveGuestName(name);
-    setName(finalName);
+    saveGuestName(nameDraft);
     setEditingName(false);
   }
 
   function cancelNameChange() {
-    setName(saveGuestName());
+    setNameDraft(name);
     setEditingName(false);
   }
 
@@ -389,8 +386,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
       showFeedback("error", "Hold on", "Your browser is still getting ready. Try again in a second.");
       return;
     }
-    const finalName = saveGuestName(name);
-    setName(finalName);
+    const finalName = name || saveGuestName();
     setEditingName(false);
     setCommentBusyId("new");
     try {
@@ -682,8 +678,8 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                       <div className="flex flex-wrap gap-2">
                         <input
                           id="modal-comment-name"
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
+                          value={nameDraft}
+                          onChange={(e) => setNameDraft(e.target.value)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();
@@ -727,7 +723,10 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                       </div>
                       <button
                         type="button"
-                        onClick={() => setEditingName(true)}
+                        onClick={() => {
+                          setNameDraft(name);
+                          setEditingName(true);
+                        }}
                         className="shrink-0 text-xs font-bold text-[#A86F00] hover:underline"
                       >
                         Change
