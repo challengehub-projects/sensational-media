@@ -1,9 +1,10 @@
 import type { MetadataRoute } from "next";
-import { posts } from "@/data/posts";
+import { getAllPosts } from "@/lib/blog-data";
 import { CATEGORY_LABELS } from "@/lib/utils";
+import { siteLinks } from "@/lib/site-links";
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const siteUrl = siteLinks.site.url;
   const now = new Date();
 
   const staticRoutes: MetadataRoute.Sitemap = [
@@ -18,7 +19,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.8,
   }));
 
-  const postRoutes: MetadataRoute.Sitemap = posts
+  const allPosts = await getAllPosts();
+  const postRoutes: MetadataRoute.Sitemap = allPosts
     .filter((p) => p.status === "published")
     .map((p) => ({
       url: `${siteUrl}/post/${p.slug}`,

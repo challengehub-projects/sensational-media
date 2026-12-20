@@ -3,13 +3,19 @@ import Link from "next/link";
 import { PostCard } from "@/components/site/post-card";
 import { TrendingList } from "@/components/site/trending-list";
 import { NewsletterBox } from "@/components/site/newsletter-box";
-import { getHeroPost, getLatestPosts, getTrendingPosts } from "@/data/posts";
+import { getHeroPost, getLatestPosts, getTrendingPosts } from "@/lib/blog-data";
 import { CATEGORY_LABELS, formatDate } from "@/lib/utils";
+import { siteLinks } from "@/lib/site-links";
 
-export default function Home() {
-  const hero = getHeroPost();
-  const latest = getLatestPosts(6).filter((p) => p.id !== hero.id);
-  const trending = getTrendingPosts(5);
+export const revalidate = 30;
+
+export default async function Home() {
+  const [hero, latestAll, trending] = await Promise.all([
+    getHeroPost(),
+    getLatestPosts(6),
+    getTrendingPosts(5),
+  ]);
+  const latest = latestAll.filter((p) => p.id !== hero.id);
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
@@ -58,11 +64,11 @@ export default function Home() {
       <section className="mt-12">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E11D2A]">Fresh off campus</p>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E11D2A]">Fresh off the timeline</p>
             <h2 className="mt-2 text-3xl font-black tracking-tight text-zinc-950">Latest Gist</h2>
           </div>
-          <Link href="/category/futo-gist" className="text-sm font-semibold text-[#E11D2A] hover:text-[#B8121D]">
-            See FUTO Gist →
+          <Link href="/search" className="text-sm font-semibold text-[#E11D2A] hover:text-[#B8121D]">
+            Explore stories →
           </Link>
         </div>
         <div className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
@@ -76,19 +82,29 @@ export default function Home() {
         <div className="grid gap-6 md:grid-cols-[1fr_auto] md:items-center">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#F87171]">Don&apos;t miss the next hot one</p>
-            <h2 className="mt-2 text-3xl font-black tracking-tight">FUTO gist moves fast. Catch it first.</h2>
+            <h2 className="mt-2 text-3xl font-black tracking-tight">Hot gist moves fast. Catch it first.</h2>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-zinc-300">
-              Join the Sensational Media WhatsApp channel for instant updates when a story breaks.
+              Join the DE SENSATIONAL MEDIA WhatsApp channel for instant updates when a story drops.
             </p>
           </div>
-          <a
-            href="https://chat.whatsapp.com/REPLACE"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center justify-center rounded-full bg-[#16A34A] px-6 py-3 text-sm font-semibold text-white hover:bg-[#12813B]"
-          >
-            Join WhatsApp Channel
-          </a>
+          <div className="flex flex-wrap gap-3">
+            <a
+              href={siteLinks.groups.whatsappChannel.href}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center rounded-full bg-[#16A34A] px-6 py-3 text-sm font-semibold text-white hover:bg-[#12813B]"
+            >
+              Join WhatsApp Channel
+            </a>
+            <a
+              href={siteLinks.groups.facebook.href}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center rounded-full bg-[#1877F2] px-6 py-3 text-sm font-semibold text-white hover:bg-[#1468D1]"
+            >
+              Join Facebook Group
+            </a>
+          </div>
         </div>
       </section>
     </main>

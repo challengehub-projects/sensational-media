@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Header } from "@/components/site/header";
 import { Footer } from "@/components/site/footer";
+import { siteLinks } from "@/lib/site-links";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -14,30 +15,34 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+const siteUrl = siteLinks.site.url;
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "Sensational Media | FUTO Gist, As E Hot.",
-    template: "%s | Sensational Media",
+    default: "DE SENSATIONAL MEDIA | Hot Gist. Fresh As E Drop.",
+    template: "%s | DE SENSATIONAL MEDIA",
   },
-  description:
-    "Sensational Media is the fast, mobile-friendly home for FUTO gist, Naija entertainment, news, and sports.",
+  description: siteLinks.site.description,
+  icons: {
+    icon: [{ url: "/logo.jpg", type: "image/jpeg" }],
+    shortcut: ["/logo.jpg"],
+    apple: [{ url: "/logo.jpg" }],
+  },
   openGraph: {
-    title: "Sensational Media | FUTO Gist, As E Hot.",
-    description:
-      "Hot FUTO gist, Naija entertainment, news, and sports — fast on mobile and easy to share on WhatsApp.",
+    title: "DE SENSATIONAL MEDIA | Hot Gist. Fresh As E Drop.",
+    description: siteLinks.site.description,
     url: siteUrl,
-    siteName: "Sensational Media",
+    siteName: "DE SENSATIONAL MEDIA",
     locale: "en_NG",
     type: "website",
+    images: [{ url: "/api/og", width: 1200, height: 630, alt: "DE SENSATIONAL MEDIA" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Sensational Media | FUTO Gist, As E Hot.",
-    description:
-      "Hot FUTO gist, Naija entertainment, news, and sports — fast on mobile and easy to share on WhatsApp.",
+    title: "DE SENSATIONAL MEDIA | Hot Gist. Fresh As E Drop.",
+    description: siteLinks.site.description,
+    images: ["/api/og"],
   },
 };
 
@@ -49,6 +54,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-scroll-behavior="smooth"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-[#FCFCFC] text-zinc-900">

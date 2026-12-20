@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Gallery } from "@/components/site/gallery";
 import { ShareBar } from "@/components/site/share-bar";
+import { LiveViews } from "@/components/site/live-views";
 import { PostEngagement } from "@/components/site/post-engagement";
 import { PostCard } from "@/components/site/post-card";
-import { getPostBySlug, getRelatedPosts, posts } from "@/data/posts";
-import { CATEGORY_LABELS, categoryHref, formatDate, formatCount } from "@/lib/utils";
+import { posts } from "@/data/posts";
+import { getPostBySlug, getRelatedPosts } from "@/lib/blog-data";
+import { CATEGORY_LABELS, categoryHref, formatDate } from "@/lib/utils";
 
 type Props = { params: Promise<{ slug: string }> };
+
+export const revalidate = 30;
 
 export function generateStaticParams() {
   return posts.map((p) => ({ slug: p.slug }));
@@ -17,9 +20,11 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const post = getPostBySlug(slug);
+  const post = await getPostBySlug(slug);
   if (!post) return { title: "Post not found" };
   const url = `/post/${post.slug}`;
+  // Social apps (WhatsApp/Facebook/X/etc.) use this as the main preview image.
+  // The OG route renders the post photo with DE SENSATIONAL MEDIA watermark/logo.
   const image = `/api/og?slug=${encodeURIComponent(post.slug)}`;
   return {
     title: post.title,
@@ -30,7 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       description: post.excerpt,
       url,
       type: "article",
-      siteName: "Sensational Media",
+      siteName: "DE SENSATIONAL MEDIA",
       publishedTime: post.publishedAt,
       authors: [post.author],
       images: [{ url: image, width: 1200, height: 630, alt: post.title }],
@@ -47,9 +52,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function PostPage({ params }: Props) {
   const { slug } = await params;
-  const post = getPostBySlug(slug);
+  const post = await getPostBySlug(slug);
   if (!post) notFound();
-  const related = getRelatedPosts(post, 3);
+  const related = await getRelatedPosts(post, 3);
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
@@ -80,9 +85,11 @@ export default async function PostPage({ params }: Props) {
             <span aria-hidden="true">•</span>
             <time dateTime={post.publishedAt}>{formatDate(post.publishedAt)}</time>
             <span aria-hidden="true">•</span>
-            <span>{post.readTimeMin} min read</span>
+            <span title="Estimated from the story word count (about 200 words per minute)">
+              About {Math.max(1, post.readTimeMin)} min read
+            </span>
             <span aria-hidden="true">•</span>
-            <span>{post.views.toLocaleString()} views</span>
+            <LiveViews slug={post.slug} initialViews={post.views} />
           </div>
         </header>
 
@@ -96,12 +103,10 @@ export default async function PostPage({ params }: Props) {
           initialViews={post.views}
           initialLikes={post.likes}
           initialComments={post.comments}
-          commentMode={post.commentMode}
+          commentMode={post.commentMode ?? "open"}
         />
 
-        <div className="mt-4 rounded-2xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-6 text-center text-xs font-medium uppercase tracking-wider text-zinc-400">
-          AdSense slot — Top (loads after approval)
-        </div>
+        {/* Ad slot placeholder (disabled for now) */}
 
         <article className="mt-8 space-y-5 text-[17px] leading-8 text-zinc-800">
           {post.body.map((para, i) => (
@@ -109,21 +114,17 @@ export default async function PostPage({ params }: Props) {
           ))}
         </article>
 
-        <div className="mt-8 rounded-2xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-6 text-center text-xs font-medium uppercase tracking-wider text-zinc-400">
-          AdSense slot — Mid
-        </div>
+        {/* Ad slot placeholder (disabled for now) */}
 
         <div className="mt-8 rounded-2xl bg-[#FFF8F8] p-5">
           <p className="text-sm font-semibold text-zinc-900">Enjoying this gist?</p>
-          <p className="mt-1 text-sm text-zinc-600">Share it with your people on WhatsApp — it helps Sensational Media grow.</p>
+          <p className="mt-1 text-sm text-zinc-600">Share it with your people on WhatsApp — it helps DE SENSATIONAL MEDIA grow.</p>
           <div className="mt-4">
             <ShareBar title={post.title} slug={post.slug} />
           </div>
         </div>
 
-        <div className="mt-8 rounded-2xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-6 text-center text-xs font-medium uppercase tracking-wider text-zinc-400">
-          AdSense slot — Bottom
-        </div>
+        {/* Ad slot placeholder (disabled for now) */}
       </div>
 
       {related.length > 0 && (

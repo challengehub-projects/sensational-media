@@ -45,3 +45,70 @@ a {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+@keyframes comment-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes comment-backdrop-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes comment-sheet-up {
+  from { transform: translateY(100%); opacity: 0.7; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes comment-sheet-down {
+  from { transform: translateY(0); opacity: 1; }
+  to { transform: translateY(100%); opacity: 0.7; }
+}
+
+@keyframes comment-drawer-in {
+  from { transform: translateX(100%); opacity: 0.7; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes comment-drawer-out {
+  from { transform: translateX(0); opacity: 1; }
+  to { transform: translateX(100%); opacity: 0.7; }
+}
+
+.comment-backdrop-in {
+  animation: comment-backdrop-in 220ms ease-out both;
+}
+
+.comment-backdrop-out {
+  animation: comment-backdrop-out 200ms ease-in both;
+}
+
+.comment-sheet-in {
+  animation: comment-sheet-up 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.comment-sheet-out {
+  animation: comment-sheet-down 220ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@media (min-width: 1024px) {
+  .comment-sheet-in {
+    animation-name: comment-drawer-in;
+    animation-duration: 300ms;
+  }
+
+  .comment-sheet-out {
+    animation-name: comment-drawer-out;
+    animation-duration: 220ms;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comment-backdrop-in,
+  .comment-backdrop-out,
+  .comment-sheet-in,
+  .comment-sheet-out {
+    animation-duration: 1ms !important;
+  }
+}

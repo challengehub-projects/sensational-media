@@ -1,7 +1,8 @@
 import type { MetadataRoute } from "next";
+import { siteLinks } from "@/lib/site-links";
 
 export default function robots(): MetadataRoute.Robots {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  const siteUrl = siteLinks.site.url;
   return {
     rules: {
       userAgent: "*",
