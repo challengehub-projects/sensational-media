@@ -11,6 +11,7 @@ import {
   uuid,
   varchar,
   index,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 export const categoryEnum = pgEnum("post_category", [
@@ -21,6 +22,19 @@ export const categoryEnum = pgEnum("post_category", [
   "academics",
   "finance",
 ]);
+
+export const categories = pgTable(
+  "categories",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    slug: varchar("slug", { length: 60 }).notNull().unique(),
+    label: varchar("label", { length: 80 }).notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("categories_sort_idx").on(t.sortOrder)],
+);
 
 export const postStatusEnum = pgEnum("post_status", ["draft", "published"]);
 
@@ -73,13 +87,48 @@ export const comments = pgTable(
     postId: uuid("post_id")
       .notNull()
       .references(() => posts.id, { onDelete: "cascade" }),
-    authorName: varchar("author_name", { length: 80 }).notNull().default("FUTO Reader"),
+    parentId: uuid("parent_id").references((): AnyPgColumn => comments.id, { onDelete: "cascade" }),
+    authorName: varchar("author_name", { length: 80 }).notNull().default("Reader"),
     body: text("body").notNull(),
     status: commentStatusEnum("status").notNull().default("pending"),
     deviceId: varchar("device_id", { length: 120 }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("comments_post_status_idx").on(t.postId, t.status)],
+  (t) => [
+    index("comments_post_status_idx").on(t.postId, t.status),
+    index("comments_parent_idx").on(t.parentId),
+  ],
+);
+
+/**
+ * One like per browser per post. The unique index makes double-likes impossible
+ * even if two requests arrive at the same time.
+ */
+export const postLikes = pgTable(
+  "post_likes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    deviceId: varchar("device_id", { length: 120 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("post_likes_post_device_uidx").on(t.postId, t.deviceId)],
+);
+
+/** One counted view per browser per post, so refreshes cannot inflate views. */
+export const postViews = pgTable(
+  "post_views",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    postId: uuid("post_id")
+      .notNull()
+      .references(() => posts.id, { onDelete: "cascade" }),
+    deviceId: varchar("device_id", { length: 120 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("post_views_post_device_uidx").on(t.postId, t.deviceId)],
 );
 
 export const subscribers = pgTable("subscribers", {
@@ -125,8 +174,14 @@ export const postsRelations = relations(posts, ({ many }) => ({
   comments: many(comments),
 }));
 
-export const commentsRelations = relations(comments, ({ one }) => ({
+export const commentsRelations = relations(comments, ({ one, many }) => ({
   post: one(posts, { fields: [comments.postId], references: [posts.id] }),
+  parent: one(comments, {
+    fields: [comments.parentId],
+    references: [comments.id],
+    relationName: "comment_replies",
+  }),
+  replies: many(comments, { relationName: "comment_replies" }),
 }));
 
 export type Post = typeof posts.$inferSelect;
@@ -135,3 +190,5 @@ export type Comment = typeof comments.$inferSelect;
 export type NewComment = typeof comments.$inferInsert;
 export type Subscriber = typeof subscribers.$inferSelect;
 export type PushToken = typeof pushTokens.$inferSelect;
+export type CategoryRow = typeof categories.$inferSelect;
+export type NewCategoryRow = typeof categories.$inferInsert;

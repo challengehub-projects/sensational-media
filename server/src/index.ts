@@ -9,6 +9,9 @@ import { subscriberRouter } from "./routes/subscriber.routes.js";
 import { notificationRouter } from "./routes/notification.routes.js";
 import { uploadRouter } from "./routes/upload.routes.js";
 import { adminRouter } from "./routes/admin.routes.js";
+import { categoryRouter } from "./routes/category.routes.js";
+import { Router } from "express";
+import * as searchController from "./controllers/search.controller.js";
 import { errorHandler, notFound } from "./middleware/error.js";
 
 dotenv.config();
@@ -26,7 +29,7 @@ app.use(express.json({ limit: "1mb" }));
 
 app.get("/", (_req, res) => {
   res.json({
-    name: "Sensational Media API",
+    name: "DE SENSATIONAL MEDIA API",
     ok: true,
     docs: {
       health: "GET /api/health",
@@ -40,12 +43,17 @@ app.get("/", (_req, res) => {
   });
 });
 
+const searchRouter = Router();
+searchRouter.get("/", searchController.searchPosts);
+
 app.use("/api/health", healthRouter);
+app.use("/api/search", searchRouter);
 app.use("/api/posts", postRouter);
 app.use("/api/comments", commentRouter);
 app.use("/api/subscribers", subscriberRouter);
 app.use("/api/notifications", notificationRouter);
 app.use("/api/uploads", uploadRouter);
+app.use("/api/categories", categoryRouter);
 app.use("/api/admin", adminRouter);
 
 app.use(notFound);

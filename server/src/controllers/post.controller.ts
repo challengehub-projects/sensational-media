@@ -2,7 +2,7 @@ import { z } from "zod";
 import { asyncHandler, ok } from "../lib/http.js";
 import * as postService from "../services/post.service.js";
 
-const categorySchema = z.enum(["entertainment", "futo-gist", "news", "sports", "academics", "finance"]);
+const categorySchema = z.string().min(1).max(60).regex(/^[a-z0-9-]+$/, "Invalid category slug");
 const statusSchema = z.enum(["draft", "published"]);
 const commentModeSchema = z.enum(["open", "locked", "off"]);
 
@@ -60,7 +60,7 @@ export const createPost = asyncHandler(async (req, res) => {
     })
     .parse(req.body);
 
-  const created = await postService.createPost(body);
+  const created = await postService.createPost(body as any);
   ok(res, created, 201);
 });
 
@@ -85,7 +85,7 @@ export const updatePost = asyncHandler(async (req, res) => {
     })
     .parse(req.body);
 
-  const updated = await postService.updatePost(id, body);
+  const updated = await postService.updatePost(id, body as any);
   ok(res, updated);
 });
 
@@ -97,13 +97,21 @@ export const deletePost = asyncHandler(async (req, res) => {
 
 export const trackView = asyncHandler(async (req, res) => {
   const { slug } = z.object({ slug: z.string().min(1) }).parse(req.params);
-  const result = await postService.incrementView(slug);
+  const { deviceId } = z
+    .object({ deviceId: z.string().max(120).optional() })
+    .parse(req.body ?? {});
+  const result = await postService.incrementView(slug, deviceId);
   ok(res, result);
 });
 
 export const likePost = asyncHandler(async (req, res) => {
   const { slug } = z.object({ slug: z.string().min(1) }).parse(req.params);
-  const { action } = z.object({ action: z.enum(["like", "unlike"]).default("like") }).parse(req.body ?? {});
-  const result = await postService.toggleLike(slug, action === "like" ? 1 : -1);
+  const { action, deviceId } = z
+    .object({
+      action: z.enum(["like", "unlike"]).default("like"),
+      deviceId: z.string().max(120).optional(),
+    })
+    .parse(req.body ?? {});
+  const result = await postService.toggleLike(slug, action, deviceId);
   ok(res, result);
 });
