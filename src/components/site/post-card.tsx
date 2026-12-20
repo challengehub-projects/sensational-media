@@ -4,7 +4,42 @@ import { LiveCommentCount } from "@/components/site/live-comment-count";
 import type { Post } from "@/lib/types";
 import { CATEGORY_LABELS, formatDate } from "@/lib/utils";
 
-export function PostCard({ post }: { post: Post }) {
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function Highlight({ text, query }: { text: string; query: string }) {
+  const terms = Array.from(
+    new Set(
+      query
+        .trim()
+        .split(/\s+/)
+        .map((term) => term.trim())
+        .filter((term) => term.length >= 2),
+    ),
+  );
+  if (!terms.length) return <>{text}</>;
+
+  const pattern = new RegExp(`(${terms.map(escapeRegExp).join("|")})`, "ig");
+  const parts = text.split(pattern);
+  return (
+    <>
+      {parts.map((part, index) => {
+        const match = terms.some((term) => term.toLowerCase() === part.toLowerCase());
+        const tone = index % 2 === 0 ? "bg-[#FDE68A] ring-[#F59E0B]/30" : "bg-[#FBCFE8] ring-[#EC4899]/25";
+        return match ? (
+          <mark key={`${part}-${index}`} className={`rounded px-1 py-0.5 text-inherit ring-1 ${tone}`}>
+            {part}
+          </mark>
+        ) : (
+          <span key={`${part}-${index}`}>{part}</span>
+        );
+      })}
+    </>
+  );
+}
+
+export function PostCard({ post, highlightQuery = "" }: { post: Post; highlightQuery?: string }) {
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-black/8 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
       <Link href={`/post/${post.slug}`} className="relative block aspect-[16/10] overflow-hidden bg-zinc-100">
@@ -23,14 +58,18 @@ export function PostCard({ post }: { post: Post }) {
         <div className="flex items-center gap-2 text-xs text-zinc-500">
           <span>{formatDate(post.publishedAt)}</span>
           <span aria-hidden="true">•</span>
-          <span>{post.readTimeMin} min read</span>
+          <span title={`Estimated from story word count (about ${Math.max(1, post.readTimeMin)} minute${post.readTimeMin === 1 ? "" : "s"})`}>
+            About {Math.max(1, post.readTimeMin)} min read
+          </span>
         </div>
         <h3 className="mt-2 text-lg font-bold leading-6 tracking-tight text-zinc-950">
           <Link href={`/post/${post.slug}`} className="hover:text-[#E11D2A]">
-            {post.title}
+            <Highlight text={post.title} query={highlightQuery} />
           </Link>
         </h3>
-        <p className="mt-2 line-clamp-3 text-sm leading-6 text-zinc-600">{post.excerpt}</p>
+        <p className="mt-2 line-clamp-3 text-sm leading-6 text-zinc-600">
+          <Highlight text={post.excerpt} query={highlightQuery} />
+        </p>
         <div className="mt-4 flex items-center justify-between text-xs text-zinc-500">
           <span>By {post.author}</span>
           <LiveCommentCount

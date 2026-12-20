@@ -4,6 +4,8 @@ import { searchPosts } from "@/lib/blog-data";
 import { CATEGORY_LABELS } from "@/lib/utils";
 import type { Category } from "@/lib/types";
 
+export const revalidate = 30;
+
 type Props = { searchParams: Promise<{ q?: string }> };
 
 export default async function SearchPage({ searchParams }: Props) {
@@ -19,7 +21,7 @@ export default async function SearchPage({ searchParams }: Props) {
         </h1>
         <p className="mt-3 text-sm leading-6 text-zinc-600">
           {q
-            ? `${results.length} ${results.length === 1 ? "story" : "stories"} found.`
+            ? `${results.length} ${results.length === 1 ? "story" : "stories"} found${results.length ? " — best matches shown first." : "."}`
             : "Type a keyword to find gist, entertainment, news, sports, and more."}
         </p>
       </div>
@@ -43,7 +45,7 @@ export default async function SearchPage({ searchParams }: Props) {
       ) : (
         <div className="mt-8 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
           {results.map((post) => (
-            <PostCard key={post.id} post={post} />
+            <PostCard key={post.id} post={post} highlightQuery={q} />
           ))}
         </div>
       )}

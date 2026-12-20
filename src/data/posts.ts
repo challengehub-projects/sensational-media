@@ -284,11 +284,69 @@ export function getRelatedPosts(post: Post, limit = 3): Post[] {
     .slice(0, limit);
 }
 
+function normalizeSearch(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function searchTokens(value: string) {
+  return normalizeSearch(value).split(" ").filter(Boolean);
+}
+
+function levenshtein(a: string, b: string) {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  const curr = new Array<number>(b.length + 1);
+  for (let i = 1; i <= a.length; i++) {
+    curr[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= b.length; j++) prev[j] = curr[j];
+  }
+  return prev[b.length];
+}
+
+function similarity(a: string, b: string) {
+  const max = Math.max(a.length, b.length);
+  if (!max) return 1;
+  return 1 - levenshtein(a, b) / max;
+}
+
 export function searchPosts(q: string): Post[] {
-  const needle = q.trim().toLowerCase();
+  const needle = normalizeSearch(q);
   if (!needle) return [];
-  return posts.filter((p) => {
-    const hay = `${p.title} ${p.excerpt} ${p.body.join(" ")} ${p.tags.join(" ")}`.toLowerCase();
-    return hay.includes(needle);
-  });
+  const tokens = searchTokens(q);
+
+  return posts
+    .map((p) => {
+      const hay = normalizeSearch(`${p.title} ${p.slug} ${p.excerpt} ${p.body.join(" ")} ${p.tags.join(" ")} ${p.category}`);
+      const hayTokens = searchTokens(hay);
+      let score = 0;
+      if (hay.includes(needle)) score += 60;
+      for (const token of tokens) {
+        if (!token) continue;
+        if (hay.includes(token)) {
+          score += 12;
+          continue;
+        }
+        let best = 0;
+        for (const candidate of hayTokens) {
+          if (candidate.startsWith(token) || token.startsWith(candidate)) best = Math.max(best, 0.9);
+          best = Math.max(best, similarity(token, candidate));
+        }
+        if (best >= 0.82) score += Math.round(best * 14);
+        else if (best >= 0.68) score += Math.round(best * 8);
+      }
+      return { p, score };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((entry) => entry.p);
 }

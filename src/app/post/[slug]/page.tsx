@@ -83,7 +83,9 @@ export default async function PostPage({ params }: Props) {
             <span aria-hidden="true">•</span>
             <time dateTime={post.publishedAt}>{formatDate(post.publishedAt)}</time>
             <span aria-hidden="true">•</span>
-            <span>{post.readTimeMin} min read</span>
+            <span title="Estimated from the story word count (about 200 words per minute)">
+              About {Math.max(1, post.readTimeMin)} min read
+            </span>
             <span aria-hidden="true">•</span>
             <LiveViews slug={post.slug} initialViews={post.views} />
           </div>

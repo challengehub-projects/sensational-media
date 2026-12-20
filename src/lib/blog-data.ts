@@ -144,6 +144,6 @@ export async function searchPosts(query: string): Promise<Post[]> {
   const q = query.trim();
   if (!q) return getAllPosts();
   const data = await api<{ items: ApiRow[] }>(`/api/search?q=${encodeURIComponent(q)}&limit=50`);
-  if (!data?.items) return searchLocal(q);
+  if (!data?.items?.length) return searchLocal(q);
   return data.items.map(toPost);
 }

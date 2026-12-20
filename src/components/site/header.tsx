@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -49,8 +50,8 @@ export function Header() {
       <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 sm:px-6">
         <Link href="/" className="shrink-0" aria-label="DE SENSATIONAL MEDIA home">
           <div className="flex items-center gap-2 sm:gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#C99700]/35 bg-[#0B0B0B] text-[10px] font-black tracking-[0.08em] text-[#C99700] shadow-sm sm:h-10 sm:w-10 sm:text-[11px]">
-              DE
+            <div className="relative h-10 w-10 overflow-hidden rounded-xl border border-[#C99700]/35 bg-[#0B0B0B] shadow-sm sm:h-11 sm:w-11">
+              <Image src="/logo.png" alt="DE SENSATIONAL MEDIA logo" fill sizes="44px" className="object-contain p-1" priority />
             </div>
             <div className="leading-none">
               <span className="block text-[1.05rem] font-black tracking-tight text-[#C99700] sm:text-[1.45rem]">
