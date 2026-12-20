@@ -27,7 +27,11 @@ function sendSubscribe(slug: string) {
 }
 
 function connect() {
-  if (typeof window === "undefined" || socket) return;
+  if (typeof window === "undefined") return;
+  // Do not open a second socket while one is connecting or already open.
+  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+    return;
+  }
   try {
     socket = new WebSocket(WS_URL);
   } catch {
@@ -55,11 +59,14 @@ function connect() {
 
   socket.onclose = () => {
     socket = null;
+    // A failed/normal close always schedules a retry with backoff.
     scheduleReconnect();
   };
 
   socket.onerror = () => {
-    socket?.close();
+    // Do NOT call close() here. While CONNECTING that logs
+    // "WebSocket is closed before the connection is established".
+    // The browser fires "close" right after this event.
   };
 }
 
@@ -91,10 +98,8 @@ export function onRealtime(handler: Handler, slug?: string): () => void {
     } else {
       globalHandlers.delete(handler);
     }
-    if (!globalHandlers.size && !roomHandlers.size && socket) {
-      socket.close();
-      socket = null;
-    }
+    // Keep the shared socket alive for the page lifetime. Closing here causes
+    // the "closed before established" error on route changes / StrictMode.
   };
 }
 
