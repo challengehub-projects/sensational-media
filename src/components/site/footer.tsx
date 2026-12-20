@@ -82,10 +82,11 @@ export function Footer() {
         <div>
           <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">Explore</h3>
           <ul className="mt-4 space-y-2 text-sm text-zinc-200">
-            <li><Link className="hover:text-[#C99700]" href="/category/futo-gist">Gist</Link></li>
+            <li><Link className="hover:text-[#C99700]" href="/">Home</Link></li>
             <li><Link className="hover:text-[#C99700]" href="/category/entertainment">Entertainment</Link></li>
             <li><Link className="hover:text-[#C99700]" href="/category/news">News</Link></li>
             <li><Link className="hover:text-[#C99700]" href="/category/sports">Sports</Link></li>
+            <li><Link className="hover:text-[#C99700]" href="/search">Search</Link></li>
           </ul>
         </div>
 

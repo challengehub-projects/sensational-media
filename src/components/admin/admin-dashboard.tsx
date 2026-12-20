@@ -6,15 +6,16 @@ import {
   adminApi,
   getAdminToken,
   setAdminToken,
+  type AdminCategory,
   type AdminPost,
   type PendingComment,
   type PostPayload,
   type Subscriber,
 } from "@/lib/admin-api";
-import { CATEGORY_LABELS, formatDate } from "@/lib/utils";
+import { CATEGORY_LABELS, categoryLabel, formatDate } from "@/lib/utils";
 import type { Category } from "@/lib/types";
 
-type Tab = "compose" | "posts" | "drafts" | "comments" | "subscribers" | "push";
+type Tab = "compose" | "posts" | "drafts" | "categories" | "comments" | "subscribers" | "push";
 
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as Category[];
 const DEFAULT_COVER =
@@ -24,7 +25,7 @@ type PendingImage = { file: File; preview: string };
 
 type FormState = {
   title: string;
-  category: Category;
+  category: string;
   story: string;
   coverImage: string;
   gallery: { url: string; alt: string }[];
@@ -37,7 +38,7 @@ type FormState = {
 
 const EMPTY_FORM: FormState = {
   title: "",
-  category: "futo-gist",
+  category: "entertainment",
   story: "",
   coverImage: DEFAULT_COVER,
   gallery: [],
@@ -161,7 +162,7 @@ function buildPayload(form: FormState, status: FormState["status"]): PostPayload
     title: form.title.trim(),
     excerpt: first.length > 180 ? `${first.slice(0, 177)}...` : first,
     body: paragraphs.length ? paragraphs : [form.title.trim()],
-    category: form.category,
+    category: form.category as PostPayload["category"],
     status,
     commentMode: form.commentMode,
     pinnedHero: form.pinnedHero,
@@ -192,8 +193,17 @@ export function AdminDashboard() {
   const [posts, setPosts] = useState<AdminPost[]>([]);
   const [comments, setComments] = useState<PendingComment[]>([]);
   const [subscribers, setSubscribers] = useState<Subscriber[]>([]);
+  const [categories, setCategories] = useState<AdminCategory[]>([]);
+  const [newCategory, setNewCategory] = useState("");
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+  const [editingCategoryLabel, setEditingCategoryLabel] = useState("");
   const [cache, setCache] = useState<Record<string, number> | null>(null);
   const [push, setPush] = useState({ title: "", body: "", url: "" });
+
+  const categoryOptions = (categories.length
+    ? categories.map((c) => ({ slug: c.slug, label: c.label }))
+    : CATEGORIES.map((slug) => ({ slug, label: CATEGORY_LABELS[slug] }))
+  );
   const [seconds, setSeconds] = useState(30);
   const [timerStarted, setTimerStarted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -219,7 +229,14 @@ export function AdminDashboard() {
 
   const flag = useCallback(
     (err: unknown) => {
-      const text = message(err);
+      const raw = message(err);
+      const lower = raw.toLowerCase();
+      const text =
+        lower.includes("failed to fetch") || lower.includes("networkerror") || lower.includes("load failed")
+          ? "Can't connect to the server right now. Please try again in a moment."
+          : lower.includes("taking too long") || lower.includes("waking up")
+            ? "The server is waking up. Please try again in a moment."
+            : raw;
       setError(text);
       setNotice("");
       pushToast("error", text);
@@ -270,16 +287,18 @@ export function AdminDashboard() {
     setLoading(true);
     setError("");
     try {
-      const [postData, commentData, subData, cacheData] = await Promise.all([
+      const [postData, commentData, subData, cacheData, catData] = await Promise.all([
         adminApi.listPosts(),
         adminApi.listPendingComments(),
         adminApi.listSubscribers(),
         adminApi.cacheStats(),
+        adminApi.listCategories().catch(() => ({ items: [] as AdminCategory[] })),
       ]);
       setPosts(postData.items);
       setComments(commentData.items);
       setSubscribers(subData.items);
       setCache(cacheData);
+      if (catData.items.length) setCategories(catData.items);
     } catch (err) {
       flag(err);
     } finally {
@@ -577,6 +596,42 @@ export function AdminDashboard() {
     }
   }
 
+  async function createCategory(e: React.FormEvent) {
+    e.preventDefault();
+    const label = newCategory.trim();
+    if (!label) return flag("Type a category name first.");
+    setBusy(true);
+    setError("");
+    try {
+      await adminApi.createCategory({ label });
+      setNewCategory("");
+      await load();
+      notify("Category added.");
+    } catch (err) {
+      flag(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveCategoryEdit(cat: AdminCategory) {
+    const label = editingCategoryLabel.trim();
+    if (!label) return flag("Category name cannot be empty.");
+    setBusy(true);
+    setError("");
+    try {
+      await adminApi.updateCategory(cat.id, { label });
+      setEditingCategoryId(null);
+      setEditingCategoryLabel("");
+      await load();
+      notify("Category updated.");
+    } catch (err) {
+      flag(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const visiblePosts = postFilter === "all" ? posts : posts.filter((p) => p.status === postFilter);
   const draftPosts = posts.filter((p) => p.status === "draft");
   const lastPublished = posts
@@ -631,13 +686,14 @@ export function AdminDashboard() {
     { id: "compose", label: "Quick Post" },
     { id: "posts", label: "Posts", badge: posts.length },
     { id: "drafts", label: "Drafts", badge: draftPosts.length },
+    { id: "categories", label: "Categories", badge: categories.length || undefined },
     { id: "comments", label: "Comments", badge: comments.length },
     { id: "subscribers", label: "Subscribers", badge: subscribers.length },
     { id: "push", label: "Push" },
   ];
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+    <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
       <ToastStack items={toasts} onDismiss={dismissToast} />
       <ConfirmDialog
         request={confirmRequest}
@@ -645,7 +701,7 @@ export function AdminDashboard() {
         onCancel={() => setConfirmRequest(null)}
         onConfirm={() => void runConfirm()}
       />
-      <section className="overflow-hidden rounded-3xl bg-[#0B0B0B] px-6 py-7 text-white sm:px-9">
+      <section className="overflow-hidden rounded-3xl bg-[#0B0B0B] px-5 py-6 text-white sm:px-8 sm:py-7">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#F3D58A]">DE SENSATIONAL MEDIA</p>
@@ -681,7 +737,7 @@ export function AdminDashboard() {
           </div>
         </div>
 
-        <nav className="mt-7 flex gap-2 overflow-x-auto" aria-label="Admin sections">
+        <nav className="mt-7 flex flex-wrap gap-2" aria-label="Admin sections">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -709,8 +765,8 @@ export function AdminDashboard() {
       )}
 
       {tab === "compose" && (
-        <section className="mt-7 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-          <div className="rounded-3xl border border-black/10 bg-white p-6 sm:p-8">
+        <section className="mt-7 grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <div className="min-w-0 rounded-3xl border border-black/10 bg-white p-5 sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E11D2A]">30-second quick post</p>
@@ -751,20 +807,29 @@ export function AdminDashboard() {
               </label>
 
               <div>
-                <span className="mb-2 block text-sm font-semibold text-zinc-800">Category</span>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+                  <span className="block text-sm font-semibold text-zinc-800">Category</span>
+                  <button
+                    type="button"
+                    onClick={() => setTab("categories")}
+                    className="inline-flex items-center rounded-full border border-black/10 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:border-[#C99700] hover:text-[#A86F00]"
+                  >
+                    + Add / Edit
+                  </button>
+                </div>
                 <div className="flex flex-wrap gap-2">
-                  {CATEGORIES.map((c) => (
+                  {categoryOptions.map((c) => (
                     <button
-                      key={c}
+                      key={c.slug}
                       type="button"
-                      onClick={() => setForm((f) => ({ ...f, category: c }))}
+                      onClick={() => setForm((f) => ({ ...f, category: c.slug }))}
                       className={`rounded-full px-3.5 py-2 text-xs font-bold transition ${
-                        form.category === c
+                        form.category === c.slug
                           ? "bg-[#0B0B0B] text-white"
                           : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
                       }`}
                     >
-                      {CATEGORY_LABELS[c]}
+                      {c.label}
                     </button>
                   ))}
                 </div>
@@ -988,7 +1053,7 @@ export function AdminDashboard() {
             </div>
           </div>
 
-          <aside className="space-y-5">
+          <aside className="min-w-0 space-y-5">
             <div className="overflow-hidden rounded-3xl border border-black/10 bg-white">
               <div
                 className="aspect-[16/10] bg-zinc-100 bg-cover bg-center"
@@ -996,7 +1061,7 @@ export function AdminDashboard() {
               />
               <div className="p-5">
                 <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#E11D2A]">
-                  {CATEGORY_LABELS[form.category]}
+                  {categoryLabel(form.category as Category)}
                 </p>
                 <h3 className="mt-2 text-lg font-bold leading-6 text-zinc-950">{form.title || "Your headline appears here"}</h3>
                 <p className="mt-2 line-clamp-4 text-sm leading-6 text-zinc-600">
@@ -1097,7 +1162,7 @@ export function AdminDashboard() {
                         Hero
                       </span>
                     )}
-                    <span className="text-[11px] font-semibold uppercase text-zinc-400">{CATEGORY_LABELS[p.category]}</span>
+                    <span className="text-[11px] font-semibold uppercase text-zinc-400">{categoryLabel(p.category as Category)}</span>
                   </div>
                   <h3 className="mt-2 truncate text-sm font-bold text-zinc-900">{p.title}</h3>
                   <p className="mt-1 text-xs text-zinc-500">
@@ -1132,6 +1197,97 @@ export function AdminDashboard() {
                 </div>
               </article>
             ))}
+          </div>
+        </section>
+      )}
+
+      {tab === "categories" && (
+        <section className="mt-7 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+          <div className="rounded-3xl border border-black/10 bg-white p-5 sm:p-7">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E11D2A]">Categories</p>
+            <h2 className="mt-2 text-xl font-black tracking-tight text-zinc-950">Add a category</h2>
+            <p className="mt-2 text-sm leading-6 text-zinc-600">
+              Add new categories for your posts. You can edit names anytime. Categories can&apos;t be deleted because posts are tied to them.
+            </p>
+            <form onSubmit={createCategory} className="mt-5 space-y-3">
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-semibold text-zinc-800">Category name</span>
+                <input
+                  className={inputClass}
+                  placeholder="e.g. Campus Politics"
+                  value={newCategory}
+                  onChange={(e) => setNewCategory(e.target.value)}
+                />
+              </label>
+              <button className={btnPrimary} disabled={busy} type="submit">
+                {busy ? "Saving..." : "Add category"}
+              </button>
+            </form>
+          </div>
+
+          <div className="rounded-3xl border border-black/10 bg-white p-5 sm:p-7">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-xl font-black tracking-tight text-zinc-950">Existing categories</h2>
+              {loading && <span className="text-xs text-zinc-400">Loading…</span>}
+            </div>
+            <div className="mt-5 space-y-3">
+              {categories.length === 0 && (
+                <p className="text-sm text-zinc-500">No categories loaded yet.</p>
+              )}
+              {categories.map((cat) => (
+                <article key={cat.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-black/8 p-4">
+                  <div className="min-w-0 flex-1">
+                    {editingCategoryId === cat.id ? (
+                      <input
+                        className={inputClass}
+                        value={editingCategoryLabel}
+                        onChange={(e) => setEditingCategoryLabel(e.target.value)}
+                      />
+                    ) : (
+                      <>
+                        <p className="text-sm font-bold text-zinc-900">{cat.label}</p>
+                        <p className="mt-1 text-xs text-zinc-500">Slug: {cat.slug}</p>
+                      </>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {editingCategoryId === cat.id ? (
+                      <>
+                        <button
+                          className="inline-flex items-center justify-center rounded-full bg-[#0B0B0B] px-4 py-2 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-50"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void saveCategoryEdit(cat)}
+                        >
+                          Save
+                        </button>
+                        <button
+                          className="inline-flex items-center justify-center rounded-full border border-black/10 bg-white px-4 py-2 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50"
+                          type="button"
+                          onClick={() => { setEditingCategoryId(null); setEditingCategoryLabel(""); }}
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className="inline-flex items-center justify-center rounded-full border border-black/10 bg-white px-4 py-2 text-sm font-semibold text-zinc-700 transition hover:border-[#C99700] hover:text-[#A86F00]"
+                        type="button"
+                        onClick={() => {
+                          setEditingCategoryId(cat.id);
+                          setEditingCategoryLabel(cat.label);
+                        }}
+                      >
+                        Edit
+                      </button>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+            <p className="mt-4 text-xs leading-5 text-zinc-500">
+              Tip: renaming only changes the display name. The slug stays the same so existing post links stay stable.
+            </p>
           </div>
         </section>
       )}

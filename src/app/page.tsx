@@ -67,8 +67,8 @@ export default async function Home() {
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E11D2A]">Fresh off the timeline</p>
             <h2 className="mt-2 text-3xl font-black tracking-tight text-zinc-950">Latest Gist</h2>
           </div>
-          <Link href="/category/futo-gist" className="text-sm font-semibold text-[#E11D2A] hover:text-[#B8121D]">
-            See More Gist →
+          <Link href="/search" className="text-sm font-semibold text-[#E11D2A] hover:text-[#B8121D]">
+            Explore stories →
           </Link>
         </div>
         <div className="mt-6 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">

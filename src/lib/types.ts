@@ -1,6 +1,18 @@
-export type Category = "entertainment" | "futo-gist" | "news" | "sports" | "academics" | "finance";
+export type Category = "entertainment" | "news" | "sports" | "academics" | "finance" | "futo-gist" | (string & {});
 
 export type CommentMode = "open" | "locked" | "off";
+
+export type Comment = {
+  id: string;
+  postId?: string;
+  parentId?: string | null;
+  authorName: string;
+  body: string;
+  createdAt: string;
+  status: "visible" | "pending" | "approved" | "hidden";
+  mine?: boolean;
+  replies?: Comment[];
+};
 
 export type Post = {
   id: string;
@@ -9,28 +21,23 @@ export type Post = {
   excerpt: string;
   body: string[];
   category: Category;
-  status: "published" | "draft";
-  commentMode: CommentMode;
-  pinnedHero: boolean;
   coverImage: string;
   gallery: { url: string; alt: string }[];
   tags: string[];
-  readTimeMin: number;
   author: string;
-  publishedAt: string;
+  readTimeMin: number;
   views: number;
   likes: number;
   commentCount?: number;
+  publishedAt: string;
+  trendingScore?: number;
   comments: Comment[];
+  status?: "draft" | "published";
+  commentMode?: CommentMode;
+  pinnedHero?: boolean;
 };
 
-export type Comment = {
-  id: string;
-  parentId?: string | null;
-  authorName: string;
-  body: string;
+export type Subscriber = {
+  email: string;
   createdAt: string;
-  status: "approved" | "pending";
-  mine?: boolean;
-  replies?: Comment[];
 };

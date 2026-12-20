@@ -64,7 +64,7 @@ function toPost(row: ApiRow): Post {
     title: text(row.title, "Untitled gist"),
     excerpt: text(row.excerpt),
     body: stringArray(row.body),
-    category: text(row.category, "futo-gist") as Category,
+    category: text(row.category, "news") as Category,
     status: row.status === "draft" ? "draft" : "published",
     commentMode:
       row.commentMode === "locked" || row.commentMode === "off" ? row.commentMode : "open",

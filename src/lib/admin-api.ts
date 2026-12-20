@@ -9,7 +9,7 @@ export type AdminPost = {
   title: string;
   excerpt: string;
   body: string[];
-  category: "entertainment" | "futo-gist" | "news" | "sports" | "academics" | "finance";
+  category: string;
   status: "draft" | "published";
   commentMode: "open" | "locked" | "off";
   pinnedHero: boolean;
@@ -29,7 +29,7 @@ export type PostPayload = {
   title: string;
   excerpt: string;
   body: string[];
-  category: AdminPost["category"];
+  category: string;
   status: AdminPost["status"];
   commentMode: AdminPost["commentMode"];
   pinnedHero: boolean;
@@ -58,6 +58,15 @@ export type Subscriber = {
   createdAt: string;
 };
 
+export type AdminCategory = {
+  id: string;
+  slug: string;
+  label: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
 function getToken(): string | null {
   if (typeof window === "undefined") return null;
   return window.sessionStorage.getItem(TOKEN_KEY);
@@ -73,17 +82,37 @@ export function setAdminToken(token: string | null) {
   else window.sessionStorage.removeItem(TOKEN_KEY);
 }
 
+function friendlyNetworkError(err: unknown): Error {
+  if (err instanceof Error) {
+    const msg = err.message.toLowerCase();
+    if (err.name === "AbortError" || msg.includes("aborted")) {
+      return new Error("Server is waking up. Please try again in a moment.");
+    }
+    if (msg.includes("failed to fetch") || msg.includes("networkerror") || msg.includes("load failed")) {
+      return new Error("Can't connect to the server right now. Please try again in a moment.");
+    }
+    return err;
+  }
+  return new Error("Something went wrong. Please try again.");
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken();
   const headers = new Headers(init.headers);
-  headers.set("Content-Type", "application/json");
+  if (!(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12_000);
+  const timeoutMs = 25_000;
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const res = await fetch(`${API_URL}${path}`, { ...init, headers, signal: controller.signal });
+    const res = await fetch(`${API_URL}${path}`, {
+      ...init,
+      headers,
+      signal: controller.signal,
+      cache: "no-store",
+    });
     const json = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
       data?: T;
@@ -91,14 +120,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     };
 
     if (!res.ok || json.ok === false) {
-      throw new Error(json.error?.message || `Request failed (${res.status})`);
+      const msg = json.error?.message;
+      throw new Error(msg && msg !== "Failed to fetch" ? msg : "Something went wrong. Please try again.");
     }
     return json.data as T;
   } catch (err) {
-    if (controller.signal.aborted) {
-      throw new Error("Backend is taking too long. It may be waking up on Render — try again shortly.");
-    }
-    throw err;
+    throw friendlyNetworkError(err);
   } finally {
     clearTimeout(timeout);
   }
@@ -151,6 +178,24 @@ export const adminApi = {
 
   listSubscribers() {
     return request<{ items: Subscriber[] }>("/api/admin/subscribers?limit=200");
+  },
+
+  listCategories() {
+    return request<{ items: AdminCategory[] }>("/api/admin/categories");
+  },
+
+  createCategory(payload: { label: string; slug?: string }) {
+    return request<AdminCategory>("/api/admin/categories", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateCategory(id: string, payload: { label?: string; sortOrder?: number }) {
+    return request<AdminCategory>(`/api/admin/categories/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
   },
 
   sendPush(title: string, body: string, url?: string) {

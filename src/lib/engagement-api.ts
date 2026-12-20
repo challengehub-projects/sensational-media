@@ -25,14 +25,29 @@ export function getDeviceId(): string {
   return id;
 }
 
+function friendlyNetworkError(err: unknown): Error {
+  if (err instanceof Error) {
+    const msg = err.message.toLowerCase();
+    if (err.name === "AbortError" || msg.includes("aborted")) {
+      return new Error("Server is waking up. Please try again in a moment.");
+    }
+    if (msg.includes("failed to fetch") || msg.includes("networkerror") || msg.includes("load failed")) {
+      return new Error("Can't connect to the server right now. Please check your connection and try again.");
+    }
+    return err;
+  }
+  return new Error("Something went wrong. Please try again.");
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 12_000);
+  const timeout = window.setTimeout(() => controller.abort(), 25_000);
   try {
     const res = await fetch(`${API_URL}${path}`, {
       ...init,
       headers: { "Content-Type": "application/json", ...(init.headers || {}) },
       signal: controller.signal,
+      cache: "no-store",
     });
     const json = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
@@ -43,19 +58,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       };
     };
     if (!res.ok || json.ok === false) {
-      const base = json.error?.message || `Request failed (${res.status})`;
+      const base = json.error?.message;
       const details = json.error?.details
         ?.map((d) => `${d.path ? `${d.path}: ` : ""}${d.message ?? ""}`)
         .filter(Boolean)
         .join("; ");
-      throw new Error(details ? `${base} — ${details}` : base);
+      const msg = details ? `${base || "Something went wrong"} — ${details}` : base;
+      throw new Error(msg && msg !== "Failed to fetch" ? msg : "Something went wrong. Please try again.");
     }
     return json.data as T;
   } catch (err) {
-    if (controller.signal.aborted) {
-      throw new Error("The backend is taking too long. Try again shortly.");
-    }
-    throw err;
+    throw friendlyNetworkError(err);
   } finally {
     window.clearTimeout(timeout);
   }

@@ -6,6 +6,7 @@ import { engagementApi, getDeviceId } from "@/lib/engagement-api";
 import { refreshCommentCounts } from "@/lib/comment-count-store";
 import { setViewCount } from "@/lib/engagement-store";
 import { formatCount, formatDate } from "@/lib/utils";
+import { avatarTone, saveGuestName } from "@/lib/guest-identity";
 
 type Props = {
   slug: string;
@@ -84,11 +85,28 @@ function IconAlert() {
     </svg>
   );
 }
-function IconCheck() {
+
+function CommentBody({ text }: { text: string }) {
+  // Render URLs as clickable links; keep everything else as plain text.
+  const parts = text.split(/(https?:\/\/[^\s<]+)/g);
   return (
-    <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="m5 13 4.5 4.5L19 7" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <p className="mt-1 whitespace-pre-wrap break-words text-[15px] leading-7 text-zinc-700">
+      {parts.map((part, i) => {
+        if (/^https?:\/\/[^\s<]+$/.test(part)) {
+          const clean = part.replace(/[),.;!?]+$/g, "");
+          const trailing = part.slice(clean.length);
+          return (
+            <span key={i}>
+              <a href={clean} target="_blank" rel="noreferrer noopener nofollow" className="font-medium text-[#B8121D] underline decoration-[#F3B4B8] underline-offset-2 hover:text-[#8F0E17]">
+                {clean}
+              </a>
+              {trailing}
+            </span>
+          );
+        }
+        return <span key={i}>{part}</span>;
+      })}
+    </p>
   );
 }
 
@@ -152,6 +170,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [visibleCount, setVisibleCount] = useState(20);
   const [name, setName] = useState("");
+  const [editingName, setEditingName] = useState(false);
   const [body, setBody] = useState("");
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -166,33 +185,49 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   const likedCommentsRef = useRef<Record<string, boolean>>({});
 
   function showFeedback(kind: Feedback["kind"], title: string, message: string) {
-    setFeedback({ kind, title, message });
+    const m = message.toLowerCase();
+    const clean =
+      m.includes("failed to fetch") || m.includes("networkerror") || m.includes("load failed")
+        ? "Can't connect to the server right now. Please try again in a moment."
+        : m.includes("taking too long") || m.includes("waking up")
+          ? "The server is taking a bit longer than usual. Please try again in a moment."
+          : message;
+    setFeedback({ kind, title, message: clean });
   }
 
   const totalComments = useMemo(() => countComments(comments), [comments]);
   const replyingToName = useMemo(() => (replyTo ? findAuthor(comments, replyTo) : null), [replyTo, comments]);
+  const nameTone = avatarTone(name || "Guest");
 
   const url = useMemo(() => {
     if (typeof window === "undefined") return `/post/${slug}`;
     return `${window.location.origin}/post/${slug}`;
   }, [slug]);
 
-  const loadComments = useCallback(async () => {
+  const loadComments = useCallback(async (silent = true) => {
     if (!deviceId) return;
     setCommentsLoading(true);
     try {
       const items = await engagementApi.listComments(slug, deviceId);
       setComments(normalizeComments(items));
-    } catch {
-      // Keep the server-rendered comments if the API is unavailable.
+    } catch (err) {
+      if (!silent) {
+        showFeedback(
+          "error",
+          "Could not load comments",
+          err instanceof Error ? err.message : "Could not load comments right now. Please try again.",
+        );
+      }
+      // otherwise keep existing/server-rendered comments
     } finally {
       setCommentsLoading(false);
     }
-  }, [deviceId, slug]);
+  }, [deviceId, slug, showFeedback]);
 
   useEffect(() => {
     queueMicrotask(() => {
       setDeviceId(getDeviceId());
+      setName(saveGuestName());
       if (!slug) return;
       const savedLike = window.localStorage.getItem(`dsm_like_${slug}`) === "1";
       likedRef.current = savedLike;
@@ -203,7 +238,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   useEffect(() => {
     if (!deviceId) return;
     queueMicrotask(() => {
-      void loadComments();
+      void loadComments(true);
     });
   }, [deviceId, loadComments]);
 
@@ -293,7 +328,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     setClosing(false);
     setVisibleCount(20);
     setCommentsLoading(true);
-    void loadComments();
+    void loadComments(true);
     setOpen(true);
   }
 
@@ -321,6 +356,17 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     setReplyTo(null);
   }
 
+  function commitName() {
+    const finalName = saveGuestName(name);
+    setName(finalName);
+    setEditingName(false);
+  }
+
+  function cancelNameChange() {
+    setName(saveGuestName());
+    setEditingName(false);
+  }
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = body.trim();
@@ -332,25 +378,22 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
       showFeedback("error", "Hold on", "Your browser is still getting ready. Try again in a second.");
       return;
     }
+    const finalName = saveGuestName(name);
+    setName(finalName);
+    setEditingName(false);
     setCommentBusyId("new");
     try {
       const created = await engagementApi.createComment(slug, {
         body: trimmed,
-        authorName: name.trim() || "Reader",
+        authorName: finalName,
         parentId: replyTo,
         deviceId,
       });
       const next: Comment = { ...created, mine: true, replies: [] };
       if (replyTo) {
         setComments((prev) => addReply(prev, replyTo, next));
-        showFeedback(
-          "success",
-          "Reply posted",
-          `${replyingToName ? `Your reply to ${replyingToName} ` : "Your reply "}is live for everyone.`,
-        );
       } else {
         setComments((prev) => [next, ...prev]);
-        showFeedback("success", "Comment posted", "Your comment is live for everyone.");
       }
       setBody("");
       setReplyTo(null);
@@ -556,7 +599,10 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                   ))}
                 </div>
               ) : comments.length === 0 ? (
-                <p className="py-8 text-center text-sm text-zinc-500">No comments yet. Start the conversation.</p>
+                <div className="rounded-2xl border border-dashed border-zinc-200 bg-zinc-50 px-6 py-10 text-center">
+                  <p className="text-base font-bold text-zinc-900">No comments yet</p>
+                  <p className="mt-1 text-sm text-zinc-500">Be the first to share your take on this gist.</p>
+                </div>
               ) : (
                 <div className="space-y-2.5">
                   {visibleRoots.map((c) => (
@@ -609,36 +655,85 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                       </button>
                     </div>
                   )}
-                  <div className="grid gap-2.5 sm:grid-cols-[140px_1fr] lg:grid-cols-1 xl:grid-cols-[130px_1fr]">
-                    <div>
-                      <label htmlFor="modal-comment-name" className="sr-only">Name (optional)</label>
-                      <input
-                        id="modal-comment-name"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="Name (optional)"
-                        className="w-full rounded-xl border border-black/10 bg-zinc-50 px-3 py-2.5 text-sm outline-none transition focus:border-[#C99700] focus:bg-white"
-                      />
+                  {editingName ? (
+                    <div className="rounded-xl border border-black/10 bg-zinc-50 px-3 py-2.5">
+                      <label htmlFor="modal-comment-name" className="mb-1.5 block text-xs font-bold text-zinc-700">
+                        Name (optional)
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          id="modal-comment-name"
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              commitName();
+                            } else if (e.key === "Escape") {
+                              cancelNameChange();
+                            }
+                          }}
+                          placeholder="Name (optional)"
+                          maxLength={80}
+                          className="min-w-0 flex-1 rounded-lg border border-black/10 bg-white px-3 py-2 text-sm outline-none transition focus:border-[#C99700]"
+                        />
+                        <button
+                          type="button"
+                          onClick={commitName}
+                          className="rounded-full bg-[#C99700] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#B38600]"
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={cancelNameChange}
+                          className="rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-bold text-zinc-600 transition hover:bg-zinc-50"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                      <p className="mt-1.5 text-[11px] leading-4 text-zinc-500">
+                        Leave it empty and we&apos;ll use a Guest_#### name for this device.
+                      </p>
                     </div>
-                    <div>
-                      <label htmlFor="modal-comment-body" className="sr-only">Comment</label>
-                      <textarea
-                        ref={textareaRef}
-                        id="modal-comment-body"
-                        value={body}
-                        onChange={(e) => setBody(e.target.value)}
-                        placeholder={replyTo ? `Reply to ${replyingToName || "this comment"}...` : "Drop your gist..."}
-                        rows={2}
-                        className="w-full resize-none rounded-xl border border-black/10 bg-zinc-50 px-3 py-2.5 text-sm outline-none transition focus:border-[#C99700] focus:bg-white"
-                      />
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-zinc-50 px-3 py-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-black ring-1 ${nameTone.bg} ${nameTone.text} ${nameTone.ring}`}>
+                          {(name || "G").slice(0, 1).toUpperCase()}
+                        </div>
+                        <p className="truncate text-xs text-zinc-600">
+                          Commenting as <span className="font-bold text-zinc-900">{name || "Guest"}</span>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setEditingName(true)}
+                        className="shrink-0 text-xs font-bold text-[#A86F00] hover:underline"
+                      >
+                        Change
+                      </button>
                     </div>
+                  )}
+
+                  <div>
+                    <label htmlFor="modal-comment-body" className="sr-only">Comment</label>
+                    <textarea
+                      ref={textareaRef}
+                      id="modal-comment-body"
+                      value={body}
+                      onChange={(e) => setBody(e.target.value)}
+                      placeholder={replyTo ? `Reply to ${replyingToName || "this comment"}...` : "Drop your gist..."}
+                      rows={2}
+                      className="w-full resize-none rounded-xl border border-black/10 bg-zinc-50 px-3 py-2.5 text-sm outline-none transition focus:border-[#C99700] focus:bg-white"
+                    />
                   </div>
                   <div className="flex items-center justify-between gap-3">
-                    <p className="text-xs font-extrabold uppercase tracking-wide text-[#8A6508]">
-                      Be respectful. No spam/links.
+                    <p className="text-[11px] leading-5 text-zinc-500">
+                      Be respectful. Links are allowed and will be clickable.
                     </p>
-                    <button type="submit" className="rounded-full bg-[#C99700] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#B38600]">
-                      {replyTo ? "Reply" : "Post"}
+                    <button type="submit" disabled={commentBusyId === "new"} className="rounded-full bg-[#C99700] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#B38600] disabled:opacity-60">
+                      {commentBusyId === "new" ? "Posting…" : replyTo ? "Reply" : "Post"}
                     </button>
                   </div>
                 </form>
@@ -713,12 +808,10 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
               className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full ${
                 feedback.kind === "error"
                   ? "bg-red-50 text-red-600"
-                  : feedback.kind === "success"
-                    ? "bg-emerald-50 text-emerald-600"
-                    : "bg-[#FFF4D6] text-[#8A6508]"
+                  : "bg-[#FFF4D6] text-[#8A6508]"
               }`}
             >
-              {feedback.kind === "error" ? <IconAlert /> : <IconCheck />}
+              <IconAlert />
             </div>
             <h3 id="feedback-title" className="mt-4 text-center text-lg font-black tracking-tight text-zinc-950">
               {feedback.title}
@@ -783,19 +876,20 @@ function CommentItem({
   const editing = editingId === comment.id;
   const busy = busyId === comment.id;
 
+  const tone = avatarTone(comment.authorName || "Reader");
   return (
     <div className={depth > 0 ? "ml-4 border-l border-[#EEDFAF] pl-3 sm:ml-6" : ""}>
-      <article className="flex gap-3 rounded-2xl bg-zinc-50 px-3 py-3 sm:px-4">
-        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FFF4D6] text-xs font-black text-[#8A6508]">
+      <article className="flex gap-3 rounded-2xl bg-white px-3 py-3 ring-1 ring-black/5 sm:px-4">
+        <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-black ring-1 ${tone.bg} ${tone.text} ${tone.ring}`}>
           {comment.authorName.slice(0, 1).toUpperCase()}
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-semibold text-zinc-900">{comment.authorName}</p>
+              <p className="text-sm font-bold text-zinc-950">{comment.authorName}</p>
               {mine && (
                 <span className="rounded-full bg-[#C99700]/12 px-2 py-0.5 text-[9px] font-black uppercase text-[#8A6508]">
-                  Yours
+                  You
                 </span>
               )}
             </div>
@@ -829,7 +923,7 @@ function CommentItem({
               </div>
             </div>
           ) : (
-            <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-zinc-700">{comment.body}</p>
+            <CommentBody text={comment.body} />
           )}
 
           <div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-semibold text-zinc-500">

@@ -25,9 +25,9 @@ export const metadata: Metadata = {
   },
   description: siteLinks.site.description,
   icons: {
-    icon: [{ url: "/logo.png", type: "image/png" }],
-    shortcut: ["/logo.png"],
-    apple: [{ url: "/logo.png" }],
+    icon: [{ url: "/logo.jpg", type: "image/jpeg" }],
+    shortcut: ["/logo.jpg"],
+    apple: [{ url: "/logo.jpg" }],
   },
   openGraph: {
     title: "DE SENSATIONAL MEDIA | Hot Gist. Fresh As E Drop.",

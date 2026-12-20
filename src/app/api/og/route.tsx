@@ -9,9 +9,27 @@ import type { Category } from "@/lib/types";
 export const runtime = "nodejs";
 
 async function logoDataUrl() {
+  for (const name of ["logo.jpg", "logo.png"]) {
+    try {
+      const file = await readFile(path.join(process.cwd(), "public", name));
+      const mime = name.endsWith(".jpg") ? "image/jpeg" : "image/png";
+      return `data:${mime};base64,${file.toString("base64")}`;
+    } catch {
+      // try next
+    }
+  }
+  return null;
+}
+
+async function imageAsDataUrl(url: string) {
   try {
-    const file = await readFile(path.join(process.cwd(), "public", "logo.png"));
-    return `data:image/png;base64,${file.toString("base64")}`;
+    const res = await fetch(url, { cache: "force-cache" });
+    if (!res.ok) return null;
+    const contentType = res.headers.get("content-type") || "image/jpeg";
+    const buf = Buffer.from(await res.arrayBuffer());
+    // avoid huge payloads
+    if (buf.byteLength > 4_500_000) return null;
+    return `data:${contentType};base64,${buf.toString("base64")}`;
   } catch {
     return null;
   }
@@ -21,9 +39,10 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const slug = searchParams.get("slug") || "";
   const [post, logoSrc] = await Promise.all([getPostBySlug(slug), logoDataUrl()]);
+  const coverSrc = post?.coverImage ? await imageAsDataUrl(post.coverImage) : null;
 
   const title = post?.title || "DE SENSATIONAL MEDIA";
-  const category = post ? CATEGORY_LABELS[post.category as Category] : "Hot Gist. Fresh As E Drop.";
+  const category = post ? (CATEGORY_LABELS[post.category as Category] || "Hot Gist") : "Hot Gist. Fresh As E Drop.";
   const excerpt = post?.excerpt || "Hot campus gist, entertainment, news, sports, academics and finance.";
 
   return new ImageResponse(
@@ -37,116 +56,98 @@ export async function GET(request: Request) {
           justifyContent: "space-between",
           background: "#0B0B0B",
           color: "white",
-          padding: "56px 64px",
           fontFamily: "Arial, sans-serif",
           position: "relative",
           overflow: "hidden",
         }}
       >
-        <div style={{ position: "absolute", inset: 0, background: "linear-gradient(135deg, rgba(201,151,0,0.22), rgba(225,29,42,0.18) 45%, rgba(0,0,0,0) 75%)" }} />
-        <div style={{ position: "absolute", right: -40, top: -30, width: 260, height: 260, borderRadius: 9999, border: "1px solid rgba(201,151,0,0.25)" }} />
-        <div style={{ position: "absolute", right: -10, top: 0, width: 200, height: 200, borderRadius: 9999, border: "1px solid rgba(201,151,0,0.18)" }} />
+        {coverSrc ? (
+          // eslint-disable-next-line @next/next/no-img-element -- next/og ImageResponse requires a plain img element.
+          <img
+            src={coverSrc}
+            alt=""
+            width={1200}
+            height={630}
+            style={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+            }}
+          />
+        ) : null}
 
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+        {/* Dark overlay so text/watermark stays readable over any post photo */}
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            background: coverSrc
+              ? "linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.58) 35%, rgba(0,0,0,0.22) 68%, rgba(0,0,0,0.30) 100%)"
+              : "linear-gradient(135deg, rgba(201,151,0,0.22), rgba(225,29,42,0.18) 45%, rgba(0,0,0,0) 75%)",
+          }}
+        />
+        <div style={{ position: "absolute", inset: 0, background: "linear-gradient(90deg, rgba(225,29,42,0.20) 0%, rgba(0,0,0,0) 40%)" }} />
+
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", padding: "40px 48px 0 48px", position: "relative" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             {logoSrc ? (
               // eslint-disable-next-line @next/next/no-img-element -- next/og ImageResponse requires a plain img element.
               <img
                 src={logoSrc}
                 alt="DE SENSATIONAL MEDIA"
-                width={76}
-                height={76}
-                style={{ width: 76, height: 76, borderRadius: 18, objectFit: "cover", border: "2px solid #C99700" }}
+                width={58}
+                height={58}
+                style={{ width: 58, height: 58, borderRadius: 14, objectFit: "cover", border: "2px solid #C99700", background: "#111" }}
               />
             ) : (
-              <div
-                style={{
-                  width: 72,
-                  height: 72,
-                  borderRadius: 18,
-                  background: "linear-gradient(180deg, #1A1A1A 0%, #0B0B0B 100%)",
-                  border: "2px solid #C99700",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexDirection: "column",
-                  boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
-                }}
-              >
-                <span style={{ fontSize: 12, fontWeight: 900, color: "#C99700", letterSpacing: 2, lineHeight: 1 }}>DE</span>
-                <span style={{ fontSize: 28, fontWeight: 900, color: "#FFFFFF", lineHeight: 1, marginTop: 4 }}>SM</span>
+              <div style={{ width: 54, height: 54, borderRadius: 14, background: "#111", border: "2px solid #C99700", display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column" }}>
+                <span style={{ fontSize: 10, fontWeight: 900, color: "#C99700", lineHeight: 1 }}>DE</span>
+                <span style={{ fontSize: 20, fontWeight: 900, color: "#fff", lineHeight: 1, marginTop: 2 }}>SM</span>
               </div>
             )}
             <div style={{ display: "flex", flexDirection: "column", lineHeight: 1 }}>
-              <span style={{ fontSize: 16, fontWeight: 800, color: "#D4D4D4", letterSpacing: 4, marginBottom: 6 }}>DE</span>
-              <span style={{ fontSize: 38, fontWeight: 900, color: "#C99700", letterSpacing: -0.5 }}>SENSATIONAL</span>
-              <span style={{ fontSize: 38, fontWeight: 900, color: "#FFFFFF", marginTop: 2, letterSpacing: -0.5 }}>MEDIA</span>
+              <span style={{ fontSize: 12, fontWeight: 800, color: "#F3D58A", letterSpacing: 3, marginBottom: 4 }}>DE</span>
+              <span style={{ fontSize: 28, fontWeight: 900, color: "#C99700", letterSpacing: -0.3 }}>SENSATIONAL</span>
+              <span style={{ fontSize: 28, fontWeight: 900, color: "#FFFFFF", marginTop: 2, letterSpacing: -0.3 }}>MEDIA</span>
             </div>
           </div>
 
-          <div style={{ display: "flex", padding: "10px 18px", borderRadius: 999, background: "#E11D2A", color: "white", fontSize: 20, fontWeight: 800, textTransform: "uppercase", letterSpacing: 1 }}>
+          <div style={{ display: "flex", padding: "10px 18px", borderRadius: 999, background: "#E11D2A", color: "white", fontSize: 18, fontWeight: 800, textTransform: "uppercase", letterSpacing: 1 }}>
             {category}
           </div>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 18, marginTop: 20, marginBottom: 20 }}>
-          <div style={{ fontSize: title.length > 70 ? 56 : 66, fontWeight: 900, lineHeight: 1.08, letterSpacing: -1.5, maxWidth: 1040 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "0 48px 44px 48px", position: "relative" }}>
+          <div style={{ fontSize: title.length > 70 ? 52 : 62, fontWeight: 900, lineHeight: 1.08, letterSpacing: -1.5, maxWidth: 1040, textShadow: "0 4px 24px rgba(0,0,0,0.45)" }}>
             {title}
           </div>
-          <div style={{ fontSize: 28, lineHeight: 1.4, color: "#E5E5E5", maxWidth: 980 }}>
-            {excerpt.length > 140 ? excerpt.slice(0, 137) + "..." : excerpt}
+          <div style={{ fontSize: 24, lineHeight: 1.4, color: "#F3F4F6", maxWidth: 980, textShadow: "0 2px 10px rgba(0,0,0,0.45)" }}>
+            {excerpt.length > 130 ? excerpt.slice(0, 127) + "..." : excerpt}
           </div>
-        </div>
 
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", borderTop: "1px solid rgba(255,255,255,0.15)", paddingTop: 22 }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <div style={{ display: "flex", fontSize: 24, color: "#F3D58A", fontWeight: 700 }}>Hot Gist. Fresh As E Drop.</div>
-            <div style={{ display: "flex", fontSize: 18, color: "#A3A3A3" }}>Hot gist • Entertainment • News • Sports</div>
-          </div>
-          <div style={{ display: "flex", fontSize: 16, color: "#A3A3A3" }}>{siteLinks.site.domain}</div>
-        </div>
-
-        {/* Small watermark icon at left-bottom */}
-        <div
-          style={{
-            position: "absolute",
-            left: 22,
-            bottom: 18,
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            opacity: 0.92,
-          }}
-        >
-          {logoSrc ? (
-            // eslint-disable-next-line @next/next/no-img-element -- next/og ImageResponse requires a plain img element.
-            <img
-              src={logoSrc}
-              alt=""
-              width={28}
-              height={28}
-              style={{ width: 28, height: 28, borderRadius: 7, objectFit: "cover", border: "1px solid rgba(201,151,0,0.55)" }}
-            />
-          ) : (
-            <div
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: 7,
-                background: "#111",
-                border: "1px solid rgba(201,151,0,0.55)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: 8,
-                fontWeight: 900,
-                color: "#C99700",
-              }}
-            >
-              SM
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              {logoSrc ? (
+                // eslint-disable-next-line @next/next/no-img-element -- next/og ImageResponse requires a plain img element.
+                <img
+                  src={logoSrc}
+                  alt=""
+                  width={30}
+                  height={30}
+                  style={{ width: 30, height: 30, borderRadius: 8, objectFit: "cover", border: "1px solid rgba(201,151,0,0.7)" }}
+                />
+              ) : null}
+              <div style={{ display: "flex", flexDirection: "column" }}>
+                <span style={{ fontSize: 18, color: "#F3D58A", fontWeight: 800 }}>Hot Gist. Fresh As E Drop.</span>
+                <span style={{ fontSize: 13, color: "#D4D4D4", marginTop: 2 }}>{siteLinks.site.domain}</span>
+              </div>
             </div>
-          )}
-          <span style={{ fontSize: 11, fontWeight: 800, color: "#F3D58A", letterSpacing: 0.8 }}>DE SENSATIONAL MEDIA</span>
+            <div style={{ display: "flex", padding: "8px 14px", borderRadius: 999, background: "rgba(0,0,0,0.45)", border: "1px solid rgba(255,255,255,0.18)", fontSize: 13, fontWeight: 700, color: "#F5F5F5" }}>
+              desensationalmedia
+            </div>
+          </div>
         </div>
       </div>
     ),

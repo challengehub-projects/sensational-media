@@ -1,43 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { LiveCommentCount } from "@/components/site/live-comment-count";
+import { HighlightText } from "@/components/site/highlight-text";
 import type { Post } from "@/lib/types";
 import { CATEGORY_LABELS, formatDate } from "@/lib/utils";
 
-function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function Highlight({ text, query }: { text: string; query: string }) {
-  const terms = Array.from(
-    new Set(
-      query
-        .trim()
-        .split(/\s+/)
-        .map((term) => term.trim())
-        .filter((term) => term.length >= 2),
-    ),
-  );
-  if (!terms.length) return <>{text}</>;
-
-  const pattern = new RegExp(`(${terms.map(escapeRegExp).join("|")})`, "ig");
-  const parts = text.split(pattern);
-  return (
-    <>
-      {parts.map((part, index) => {
-        const match = terms.some((term) => term.toLowerCase() === part.toLowerCase());
-        const tone = index % 2 === 0 ? "bg-[#FDE68A] ring-[#F59E0B]/30" : "bg-[#FBCFE8] ring-[#EC4899]/25";
-        return match ? (
-          <mark key={`${part}-${index}`} className={`rounded px-1 py-0.5 text-inherit ring-1 ${tone}`}>
-            {part}
-          </mark>
-        ) : (
-          <span key={`${part}-${index}`}>{part}</span>
-        );
-      })}
-    </>
-  );
-}
 
 export function PostCard({ post, highlightQuery = "" }: { post: Post; highlightQuery?: string }) {
   return (
@@ -64,12 +31,21 @@ export function PostCard({ post, highlightQuery = "" }: { post: Post; highlightQ
         </div>
         <h3 className="mt-2 text-lg font-bold leading-6 tracking-tight text-zinc-950">
           <Link href={`/post/${post.slug}`} className="hover:text-[#E11D2A]">
-            <Highlight text={post.title} query={highlightQuery} />
+            <HighlightText text={post.title} query={highlightQuery} />
           </Link>
         </h3>
         <p className="mt-2 line-clamp-3 text-sm leading-6 text-zinc-600">
-          <Highlight text={post.excerpt} query={highlightQuery} />
+          <HighlightText text={post.excerpt} query={highlightQuery} />
         </p>
+        <Link
+          href={`/post/${post.slug}`}
+          className="mt-4 inline-flex w-fit items-center gap-2 rounded-full bg-[#FFF8E7] px-3.5 py-2 text-sm font-semibold text-[#A86F00] ring-1 ring-[#F3D58A]/70 transition hover:bg-[#FFF1C9] hover:text-[#8A5A00]"
+        >
+          <span>Read full gist</span>
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </Link>
         <div className="mt-4 flex items-center justify-between text-xs text-zinc-500">
           <span>By {post.author}</span>
           <LiveCommentCount

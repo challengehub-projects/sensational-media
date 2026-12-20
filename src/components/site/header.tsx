@@ -3,12 +3,29 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { CATEGORY_LABELS } from "@/lib/utils";
+import { useEffect, useRef, useState } from "react";
 import { siteLinks } from "@/lib/site-links";
+import { HighlightText } from "@/components/site/highlight-text";
 import type { Category } from "@/lib/types";
+import { categoryLabel } from "@/lib/utils";
 
-const navItems = Object.entries(CATEGORY_LABELS) as [Category, string][];
+type Suggestion = {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  coverImage: string;
+  category: Category;
+  readTimeMin: number;
+};
+
+const DEFAULT_NAV: [Category, string][] = [
+  ["entertainment", "Entertainment"],
+  ["news", "News"],
+  ["sports", "Sports"],
+  ["academics", "Academics"],
+  ["finance", "Finance"],
+];
 
 const GROUP_LINKS = [
   {
@@ -35,14 +52,130 @@ const GROUP_LINKS = [
   },
 ];
 
+const suggestCache = new Map<string, Suggestion[]>();
+
 export function Header() {
   const router = useRouter();
   const [q, setQ] = useState("");
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [navItems, setNavItems] = useState<[Category, string][]>(DEFAULT_NAV);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const mobileBoxRef = useRef<HTMLDivElement | null>(null);
+
+  const trimmed = q.trim();
+
+  function goSearch(value: string) {
+    const next = value.trim();
+    if (!next) return;
+    setOpen(false);
+    router.push(`/search?q=${encodeURIComponent(next)}`);
+  }
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const value = q.trim();
-    if (value) router.push(`/search?q=${encodeURIComponent(value)}`);
+    goSearch(q);
+  }
+
+  useEffect(() => {
+    function onDocDown(e: MouseEvent) {
+      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", onDocDown);
+    return () => document.removeEventListener("mousedown", onDocDown);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/categories", { cache: "force-cache" });
+        if (!res.ok) return;
+        const json = (await res.json()) as { items?: Array<{ slug: string; label: string }> };
+        const items = Array.isArray(json.items) ? json.items : [];
+        if (!alive || !items.length) return;
+        setNavItems(items.map((c) => [c.slug as Category, c.label || c.slug]));
+      } catch {
+        // keep defaults
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    const query = trimmed.toLowerCase();
+    if (query.length < 2) {
+      setSuggestions([]);
+      setLoading(false);
+      setActiveIndex(-1);
+      return;
+    }
+
+    // Instant client cache: avoids refetching for the same typed query.
+    const cached = suggestCache.get(query);
+    if (cached) {
+      setSuggestions(cached);
+      setLoading(false);
+      setOpen(true);
+      return;
+    }
+
+    const controller = new AbortController();
+    const handle = window.setTimeout(async () => {
+      setLoading(true);
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`, {
+          signal: controller.signal,
+          // Browser may reuse this response; server also sets cache headers.
+          cache: "force-cache",
+        });
+        if (!res.ok) throw new Error("search failed");
+        const json = (await res.json()) as { items?: Suggestion[] };
+        const items = Array.isArray(json.items) ? json.items : [];
+        suggestCache.set(query, items);
+        // keep cache bounded
+        if (suggestCache.size > 40) {
+          const first = suggestCache.keys().next().value;
+          if (first) suggestCache.delete(first);
+        }
+        setSuggestions(items);
+        setOpen(true);
+        setActiveIndex(-1);
+      } catch (err) {
+        if ((err as { name?: string }).name !== "AbortError") {
+          setSuggestions([]);
+        }
+      } finally {
+        setLoading(false);
+      }
+    }, 250); // debounce: waits for typing pause, saves server requests
+
+    return () => {
+      window.clearTimeout(handle);
+      controller.abort();
+    };
+  }, [trimmed]);
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (!open || (!suggestions.length && !loading)) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveIndex((i) => Math.min(i + 1, suggestions.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveIndex((i) => Math.max(i - 1, -1));
+    } else if (e.key === "Enter" && activeIndex >= 0 && suggestions[activeIndex]) {
+      e.preventDefault();
+      const s = suggestions[activeIndex];
+      setQ(s.title);
+      setOpen(false);
+      router.push(`/post/${s.slug}`);
+    } else if (e.key === "Escape") {
+      setOpen(false);
+      setActiveIndex(-1);
+    }
   }
 
   return (
@@ -51,9 +184,10 @@ export function Header() {
         <Link href="/" className="shrink-0" aria-label="DE SENSATIONAL MEDIA home">
           <div className="flex items-center gap-2 sm:gap-2.5">
             <div className="relative h-10 w-10 overflow-hidden rounded-xl border border-[#C99700]/35 bg-[#0B0B0B] shadow-sm sm:h-11 sm:w-11">
-              <Image src="/logo.png" alt="DE SENSATIONAL MEDIA logo" fill sizes="44px" className="object-contain p-1" priority />
+              <Image src="/logo.jpg" alt="DE SENSATIONAL MEDIA logo" fill sizes="44px" className="object-contain p-1" priority />
             </div>
             <div className="leading-none">
+              <span className="block text-[0.62rem] font-extrabold tracking-[0.28em] text-[#B07A00] sm:text-[0.72rem]">DE</span>
               <span className="block text-[1.05rem] font-black tracking-tight text-[#C99700] sm:text-[1.45rem]">
                 SENSATIONAL
               </span>
@@ -64,22 +198,75 @@ export function Header() {
           </div>
         </Link>
 
-        <form onSubmit={onSubmit} className="ml-auto hidden w-full max-w-xs md:block lg:max-w-sm">
-          <label className="sr-only" htmlFor="site-search">Search gist</label>
-          <div className="flex items-center rounded-full border border-black/10 bg-zinc-50 px-3 focus-within:border-[#C99700] focus-within:bg-white">
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 text-zinc-500" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <input
-              id="site-search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search gist..."
-              className="w-full bg-transparent px-2 py-2 text-sm outline-none placeholder:text-zinc-400"
-            />
-          </div>
-        </form>
+        <div ref={boxRef} className="relative ml-auto hidden w-full max-w-xs md:block lg:max-w-sm">
+          <form onSubmit={onSubmit}>
+            <label className="sr-only" htmlFor="site-search">Search gist</label>
+            <div className="flex items-center rounded-full border border-black/10 bg-zinc-50 px-3 focus-within:border-[#C99700] focus-within:bg-white">
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 text-zinc-500" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                id="site-search"
+                value={q}
+                onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+                onFocus={() => { if (trimmed.length >= 2) setOpen(true); }}
+                onKeyDown={onKeyDown}
+                placeholder="Search gist..."
+                autoComplete="off"
+                className="w-full bg-transparent px-2 py-2 text-sm outline-none placeholder:text-zinc-400"
+              />
+              {loading ? <span className="ml-1 inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-zinc-300 border-t-[#C99700]" aria-label="Loading" /> : null}
+            </div>
+          </form>
+
+          {open && trimmed.length >= 2 ? (
+            <div className="absolute right-0 top-full z-50 mt-2 w-[min(28rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-black/10 bg-white shadow-xl">
+              <div className="flex items-center justify-between border-b border-black/5 px-3 py-2">
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-500">
+                  {loading ? "Finding related gist..." : suggestions.length ? "Related gist" : "No close match yet"}
+                </p>
+                <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => goSearch(q)} className="text-xs font-semibold text-[#C99700] hover:text-[#A86F00]">
+                  See all →
+                </button>
+              </div>
+              {suggestions.length ? (
+                <ul className="max-h-[24rem] overflow-y-auto py-1">
+                  {suggestions.map((s, idx) => (
+                    <li key={s.id}>
+                      <Link
+                        href={`/post/${s.slug}`}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => setOpen(false)}
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        className={`flex items-start gap-3 px-3 py-2.5 transition ${idx === activeIndex ? "bg-[#FFF8E7]" : "hover:bg-zinc-50"}`}
+                      >
+                        <div className="relative mt-0.5 h-12 w-14 shrink-0 overflow-hidden rounded-lg bg-zinc-100">
+                          <Image src={s.coverImage} alt="" fill sizes="56px" className="object-cover" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[10px] font-bold uppercase tracking-wide text-[#E11D2A]">{categoryLabel(s.category)}</p>
+                          <p className="line-clamp-1 text-sm font-semibold text-zinc-900">
+                            <HighlightText text={s.title} query={trimmed} />
+                          </p>
+                          <p className="mt-0.5 line-clamp-1 text-xs text-zinc-500">
+                            <HighlightText text={s.excerpt} query={trimmed} />
+                          </p>
+                        </div>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : !loading ? (
+                <div className="px-3 py-4 text-sm text-zinc-600">
+                  No matching gist yet. Try another keyword or press Enter to search.
+                </div>
+              ) : (
+                <div className="px-3 py-4 text-sm text-zinc-500">Checking stories…</div>
+              )}
+            </div>
+          ) : null}
+        </div>
 
         <div className="hidden items-center gap-2 sm:flex">
           {GROUP_LINKS.map((s) => (
@@ -116,16 +303,54 @@ export function Header() {
       </div>
 
       <div className="flex items-center gap-2 border-t border-black/5 px-4 py-2 md:hidden">
-        <form onSubmit={onSubmit} className="min-w-0 flex-1">
+        <div ref={mobileBoxRef} className="min-w-0 flex-1">
+        <form onSubmit={onSubmit} className="min-w-0">
           <label className="sr-only" htmlFor="site-search-mobile">Search gist</label>
-          <input
-            id="site-search-mobile"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search gist..."
-            className="w-full rounded-full border border-black/10 bg-zinc-50 px-4 py-2 text-sm outline-none focus:border-[#C99700]"
-          />
+          <div className="relative min-w-0 flex-1">
+            <input
+              id="site-search-mobile"
+              value={q}
+              onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+              onFocus={() => { if (trimmed.length >= 2) setOpen(true); }}
+              onKeyDown={onKeyDown}
+              placeholder="Search gist..."
+              autoComplete="off"
+              className="w-full rounded-full border border-black/10 bg-zinc-50 px-4 py-2 text-sm outline-none focus:border-[#C99700]"
+            />
+            {open && trimmed.length >= 2 ? (
+              <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-black/10 bg-white shadow-xl">
+                <div className="flex items-center justify-between border-b border-black/5 px-3 py-2">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-zinc-500">
+                    {loading ? "Finding related gist..." : suggestions.length ? "Related gist" : "No close match yet"}
+                  </p>
+                  <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => goSearch(q)} className="text-xs font-semibold text-[#C99700] hover:text-[#A86F00]">See all</button>
+                </div>
+                {suggestions.length ? (
+                  <ul className="max-h-72 overflow-y-auto py-1">
+                    {suggestions.map((s, idx) => (
+                      <li key={`m-${s.id}`}>
+                        <Link
+                          href={`/post/${s.slug}`}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => setOpen(false)}
+                          className={`block px-3 py-2.5 ${idx === activeIndex ? "bg-[#FFF8E7]" : "hover:bg-zinc-50"}`}
+                        >
+                          <p className="line-clamp-1 text-sm font-semibold text-zinc-900"><HighlightText text={s.title} query={trimmed} /></p>
+                          <p className="mt-0.5 line-clamp-1 text-xs text-zinc-500"><HighlightText text={s.excerpt} query={trimmed} /></p>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : !loading ? (
+                  <div className="px-3 py-3 text-sm text-zinc-600">No matching gist yet.</div>
+                ) : (
+                  <div className="px-3 py-3 text-sm text-zinc-500">Checking stories…</div>
+                )}
+              </div>
+            ) : null}
+          </div>
         </form>
+        </div>
         {GROUP_LINKS.map((s) => (
           <a
             key={s.name}
