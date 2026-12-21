@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { PostCard } from "@/components/site/post-card";
 import { TrendingList } from "@/components/site/trending-list";
-import { NewsletterBox } from "@/components/site/newsletter-box";
+import { PushNotificationBox } from "@/components/site/push-notification-box";
 import { getHeroPost, getLatestPosts, getTrendingPosts } from "@/lib/blog-data";
 import { CATEGORY_LABELS, formatDate } from "@/lib/utils";
 import { siteLinks } from "@/lib/site-links";
@@ -57,7 +57,7 @@ export default async function Home() {
 
         <div className="flex flex-col gap-6">
           <TrendingList posts={trending} />
-          <NewsletterBox />
+          <PushNotificationBox />
         </div>
       </section>
 
