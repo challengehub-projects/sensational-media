@@ -119,12 +119,12 @@ export function PushNotificationBox() {
 
       <p className="mt-3 text-xs leading-5 text-zinc-500">
         {state === "on"
-          ? "Your browser will ask permission once. You can change it anytime."
+          ? "You're set. When a fresh story drops, you'll get a tap-to-read alert."
           : state === "unconfigured"
             ? "We're finishing notification setup. The WhatsApp channel still has every update."
             : state === "denied"
               ? "Open this site's settings in your browser, allow notifications, then reload."
-              : "Your browser will show a pop-up asking you to allow notifications."}
+              : "Tap the button and your browser will ask to allow notifications."}
       </p>
 
       {message && (
@@ -141,10 +141,11 @@ export function PushNotificationBox() {
           <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FFF0F1] text-[#E11D2A]">
             <IconBell className="h-4 w-4" />
           </span>
-          <div className="min-w-0 flex-1">
+          <a href={toast.url || "/"} className="min-w-0 flex-1" onClick={() => setToast(null)}>
             <p className="text-sm font-bold text-zinc-950">{toast.title}</p>
             <p className="text-sm leading-6 text-zinc-600">{toast.body}</p>
-          </div>
+            <p className="mt-1 text-xs font-bold text-[#C51622]">Tap to read now →</p>
+          </a>
           <button
             type="button"
             onClick={() => setToast(null)}

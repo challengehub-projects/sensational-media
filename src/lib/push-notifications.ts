@@ -125,11 +125,27 @@ export async function listenForForegroundMessages(
     const { onMessage } = await import("@firebase/messaging");
     const messaging = await getMessagingInstance();
     return onMessage(messaging, (payload) => {
-      onMessageReceived({
-        title: payload.notification?.title || "Sensational Media",
-        body: payload.notification?.body || "Fresh gist just dropped.",
-        url: typeof payload.data?.url === "string" ? payload.data.url : "/",
-      });
+      const title = payload.notification?.title || "Sensational Media";
+      const body = payload.notification?.body || "Fresh gist just dropped. Tap to read.";
+      const url = typeof payload.data?.url === "string" ? payload.data.url : "/";
+
+      // Friendly in-app alert while the user is on the site.
+      onMessageReceived({ title, body, url });
+
+      // Also show a real browser notification when permission is granted.
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        void navigator.serviceWorker.getRegistration("/").then(async (reg) => {
+          await reg?.showNotification(title, {
+            body,
+            icon: "/logo.jpg",
+            badge: "/logo.jpg",
+            tag: "sensational-media-post",
+            data: { url },
+          });
+        }).catch(() => {
+          // ignore
+        });
+      }
     });
   } catch {
     return () => {};
