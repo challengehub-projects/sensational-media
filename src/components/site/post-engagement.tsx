@@ -189,6 +189,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   const [editingName, setEditingName] = useState(false);
   const [body, setBody] = useState("");
   const [replyTo, setReplyTo] = useState<string | null>(null);
+  const [replyPath, setReplyPath] = useState<Comment[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState("");
   const [commentBusyId, setCommentBusyId] = useState<string | null>(null);
@@ -213,6 +214,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
 
   const totalComments = useMemo(() => countComments(comments), [comments]);
   const replyingToName = useMemo(() => (replyTo ? findAuthor(comments, replyTo) : null), [replyTo, comments]);
+  const activeReplyParent = replyPath[replyPath.length - 1] ?? null;
   const nameTone = avatarTone(name || "Guest");
 
   const url = useMemo(() => {
@@ -349,6 +351,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     closeTimer.current = null;
     setClosing(false);
     setVisibleCount(20);
+    setReplyPath([]);
     const withSkeleton = comments.length === 0;
     setCommentsLoading(withSkeleton);
     void loadComments(true, withSkeleton);
@@ -359,6 +362,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     if (closeTimer.current) clearTimeout(closeTimer.current);
     setCommentsLoading(false);
     setEditingId(null);
+    setReplyPath([]);
     setClosing(true);
     closeTimer.current = setTimeout(() => {
       setOpen(false);
@@ -371,6 +375,15 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     setReplyTo(commentId);
     setEditingId(null);
     setTimeout(() => textareaRef.current?.focus(), 0);
+  }
+
+  function openReplies(comment: Comment) {
+    setReplyPath((path) => [...path, comment]);
+    setReplyTo(null);
+  }
+
+  function backOneReplyLevel() {
+    setReplyPath((path) => path.slice(0, -1));
   }
 
   function startEdit(comment: Comment) {
@@ -593,7 +606,8 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
               </button>
             </div>
 
-            <div className="min-h-0 flex-1 overscroll-contain overflow-y-auto px-4 py-4 sm:px-5">
+            <div className="relative min-h-0 flex-1">
+              <div className="h-full overscroll-contain overflow-y-auto px-4 py-4 sm:px-5">
               {commentMode === "off" ? (
                 <p className="text-sm text-zinc-500">Comments are turned off for this post.</p>
               ) : commentMode === "locked" ? (
@@ -630,12 +644,11 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                     <CommentItem
                       key={c.id}
                       comment={c}
-                      depth={0}
                       onReply={startReply}
+                      onViewReplies={openReplies}
                       liked={!!likedComments[c.id]}
                       likeCount={likedComments[c.id] ? 1 : 0}
                       onToggleLike={toggleCommentLike}
-                      likedComments={likedComments}
                       mine={!!c.mine}
                       onEdit={startEdit}
                       onDelete={requestDelete}
@@ -656,6 +669,59 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                       Load more comments ({comments.length - visibleCount} remaining)
                     </button>
                   )}
+                </div>
+              )}
+              </div>
+
+              {activeReplyParent && (
+                <div className="absolute inset-0 z-10 flex flex-col bg-white">
+                  <div className="flex shrink-0 items-center gap-3 border-b border-black/8 px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={backOneReplyLevel}
+                      aria-label="Back"
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-700 transition hover:bg-zinc-200"
+                    >
+                      <span className="-rotate-90 inline-flex">
+                        <IconChevron open={false} />
+                      </span>
+                    </button>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#C99700]">
+                        Replies {replyPath.length > 1 ? `· level ${replyPath.length}` : ""}
+                      </p>
+                      <p className="truncate text-sm font-bold text-zinc-900">
+                        to {activeReplyParent.authorName}&apos;s comment
+                      </p>
+                    </div>
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
+                    <p className="mb-3 max-h-24 overflow-hidden rounded-xl bg-[#FFF7E0] p-3 text-sm leading-6 text-[#6B4E05]">
+                      {activeReplyParent.body}
+                    </p>
+                    <div className="space-y-2.5">
+                      {(activeReplyParent.replies || []).map((r) => (
+                        <CommentItem
+                          key={r.id}
+                          comment={r}
+                          onReply={startReply}
+                          onViewReplies={openReplies}
+                          liked={!!likedComments[r.id]}
+                          likeCount={likedComments[r.id] ? 1 : 0}
+                          onToggleLike={toggleCommentLike}
+                          mine={!!r.mine}
+                          onEdit={startEdit}
+                          onDelete={requestDelete}
+                          editingId={editingId}
+                          editValue={editBody}
+                          onEditChange={setEditBody}
+                          onSaveEdit={(id) => void saveEdit(id)}
+                          onCancelEdit={() => setEditingId(null)}
+                          busyId={commentBusyId}
+                        />
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -870,12 +936,11 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
 
 function CommentItem({
   comment,
-  depth,
   onReply,
+  onViewReplies,
   liked,
   likeCount,
   onToggleLike,
-  likedComments,
   mine,
   onEdit,
   onDelete,
@@ -887,12 +952,11 @@ function CommentItem({
   busyId,
 }: {
   comment: Comment;
-  depth: number;
   onReply: (id: string) => void;
+  onViewReplies: (comment: Comment) => void;
   liked: boolean;
   likeCount: number;
   onToggleLike: (id: string) => void;
-  likedComments: Record<string, boolean>;
   mine: boolean;
   onEdit: (comment: Comment) => void;
   onDelete: (comment: Comment) => void;
@@ -904,15 +968,13 @@ function CommentItem({
   busyId: string | null;
 }) {
   const replies = comment.replies || [];
-  const [repliesOpen, setRepliesOpen] = useState(depth < 2);
   const replyCount = countComments(replies);
-  const nextDepth = Math.min(depth + 1, 2);
   const editing = editingId === comment.id;
   const busy = busyId === comment.id;
 
   const tone = avatarTone(comment.authorName || "Reader");
   return (
-    <div className={depth > 0 ? "ml-3 border-l border-[#EEDFAF] pl-3 sm:ml-5" : ""}>
+    <div>
       <article className="flex gap-3 rounded-2xl bg-white px-3 py-3 ring-1 ring-black/5 sm:px-4">
         <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-black ring-1 ${tone.bg} ${tone.text} ${tone.ring}`}>
           {comment.authorName.slice(0, 1).toUpperCase()}
@@ -1002,43 +1064,15 @@ function CommentItem({
         </div>
       </article>
 
-      {replies.length > 0 && (
-        <>
-          <button
-            type="button"
-            onClick={() => setRepliesOpen((v) => !v)}
-            aria-expanded={repliesOpen}
-            className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#FFF7E0] px-3 py-1.5 text-[11px] font-bold text-[#7A5905] transition hover:bg-[#FFEFCC]"
-          >
-            <IconChevron open={repliesOpen} />
-            {repliesOpen ? "Hide" : "View"} {replyCount} {replyCount === 1 ? "reply" : "replies"}
-          </button>
-          {repliesOpen && (
-            <div className="mt-2 space-y-2">
-              {replies.map((r) => (
-                <CommentItem
-                  key={r.id}
-                  comment={r}
-                  depth={nextDepth}
-                  onReply={onReply}
-                  liked={!!likedComments[r.id]}
-                  likeCount={likedComments[r.id] ? 1 : 0}
-                  onToggleLike={onToggleLike}
-                  likedComments={likedComments}
-                  mine={!!r.mine}
-                  onEdit={onEdit}
-                  onDelete={onDelete}
-                  editingId={editingId}
-                  editValue={editValue}
-                  onEditChange={onEditChange}
-                  onSaveEdit={onSaveEdit}
-                  onCancelEdit={onCancelEdit}
-                  busyId={busyId}
-                />
-              ))}
-            </div>
-          )}
-        </>
+      {replyCount > 0 && (
+        <button
+          type="button"
+          onClick={() => onViewReplies(comment)}
+          className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#FFF7E0] px-3 py-1.5 text-[11px] font-bold text-[#7A5905] transition hover:bg-[#FFEFCC]"
+        >
+          <IconChevron open={false} />
+          View {replyCount} {replyCount === 1 ? "reply" : "replies"}
+        </button>
       )}
     </div>
   );
