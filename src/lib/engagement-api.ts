@@ -1,4 +1,5 @@
 import type { Comment } from "@/lib/types";
+import { isBackendKnownDown, markBackendDown } from "@/lib/backend-health";
 
 const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "https://dsm-server-gu92.onrender.com"
@@ -28,10 +29,12 @@ export function getDeviceId(): string {
 function friendlyNetworkError(err: unknown): Error {
   if (err instanceof Error) {
     const msg = err.message.toLowerCase();
-    if (err.name === "AbortError" || msg.includes("aborted")) {
+    if (err.name === "AbortError" || msg.includes("aborted") || msg.includes("timed out")) {
+      markBackendDown();
       return new Error("Server is waking up. Please try again in a moment.");
     }
     if (msg.includes("failed to fetch") || msg.includes("networkerror") || msg.includes("load failed")) {
+      markBackendDown();
       return new Error("Can't connect to the server right now. Please check your connection and try again.");
     }
     return err;
@@ -40,6 +43,9 @@ function friendlyNetworkError(err: unknown): Error {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (isBackendKnownDown()) {
+    throw new Error("Server is waking up. Please try again in a moment.");
+  }
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 25_000);
   try {

@@ -69,6 +69,20 @@ function IconReply() {
     </svg>
   );
 }
+function IconChevron({ open }: { open: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      aria-hidden="true"
+    >
+      <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 function IconTrash() {
   return (
     <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -890,13 +904,15 @@ function CommentItem({
   busyId: string | null;
 }) {
   const replies = comment.replies || [];
-  const canNest = depth < 3;
+  const [repliesOpen, setRepliesOpen] = useState(depth < 2);
+  const replyCount = countComments(replies);
+  const nextDepth = Math.min(depth + 1, 2);
   const editing = editingId === comment.id;
   const busy = busyId === comment.id;
 
   const tone = avatarTone(comment.authorName || "Reader");
   return (
-    <div className={depth > 0 ? "ml-4 border-l border-[#EEDFAF] pl-3 sm:ml-6" : ""}>
+    <div className={depth > 0 ? "ml-3 border-l border-[#EEDFAF] pl-3 sm:ml-5" : ""}>
       <article className="flex gap-3 rounded-2xl bg-white px-3 py-3 ring-1 ring-black/5 sm:px-4">
         <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-black ring-1 ${tone.bg} ${tone.text} ${tone.ring}`}>
           {comment.authorName.slice(0, 1).toUpperCase()}
@@ -987,29 +1003,42 @@ function CommentItem({
       </article>
 
       {replies.length > 0 && (
-        <div className="mt-2 space-y-2">
-          {replies.map((r) => (
-            <CommentItem
-              key={r.id}
-              comment={r}
-              depth={canNest ? depth + 1 : depth}
-              onReply={onReply}
-              liked={!!likedComments[r.id]}
-              likeCount={likedComments[r.id] ? 1 : 0}
-              onToggleLike={onToggleLike}
-              likedComments={likedComments}
-              mine={!!r.mine}
-              onEdit={onEdit}
-              onDelete={onDelete}
-              editingId={editingId}
-              editValue={editValue}
-              onEditChange={onEditChange}
-              onSaveEdit={onSaveEdit}
-              onCancelEdit={onCancelEdit}
-              busyId={busyId}
-            />
-          ))}
-        </div>
+        <>
+          <button
+            type="button"
+            onClick={() => setRepliesOpen((v) => !v)}
+            aria-expanded={repliesOpen}
+            className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#FFF7E0] px-3 py-1.5 text-[11px] font-bold text-[#7A5905] transition hover:bg-[#FFEFCC]"
+          >
+            <IconChevron open={repliesOpen} />
+            {repliesOpen ? "Hide" : "View"} {replyCount} {replyCount === 1 ? "reply" : "replies"}
+          </button>
+          {repliesOpen && (
+            <div className="mt-2 space-y-2">
+              {replies.map((r) => (
+                <CommentItem
+                  key={r.id}
+                  comment={r}
+                  depth={nextDepth}
+                  onReply={onReply}
+                  liked={!!likedComments[r.id]}
+                  likeCount={likedComments[r.id] ? 1 : 0}
+                  onToggleLike={onToggleLike}
+                  likedComments={likedComments}
+                  mine={!!r.mine}
+                  onEdit={onEdit}
+                  onDelete={onDelete}
+                  editingId={editingId}
+                  editValue={editValue}
+                  onEditChange={onEditChange}
+                  onSaveEdit={onSaveEdit}
+                  onCancelEdit={onCancelEdit}
+                  busyId={busyId}
+                />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

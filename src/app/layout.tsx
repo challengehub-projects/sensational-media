@@ -25,11 +25,8 @@ export const metadata: Metadata = {
     template: "%s | DE SENSATIONAL MEDIA",
   },
   description: siteLinks.site.description,
-  icons: {
-    icon: [{ url: "/logo.jpg", type: "image/jpeg" }],
-    shortcut: ["/logo.jpg"],
-    apple: [{ url: "/logo.jpg" }],
-  },
+  // app/icon.jpg and app/apple-icon.jpg are detected automatically by Next.js.
+  // Declaring them here as well caused duplicate preload warnings.
   openGraph: {
     title: "DE SENSATIONAL MEDIA | Hot Gist. Fresh As E Drop.",
     description: siteLinks.site.description,

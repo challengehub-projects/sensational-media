@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { backendReachable, markBackendDown } from "@/lib/backend-health";
 
 export type RealtimeMessage =
   | { type: "comments"; slug: string; action: "created" | "updated" | "deleted"; id?: string }
@@ -19,6 +20,7 @@ const roomHandlers = new Map<string, Set<Handler>>();
 let socket: WebSocket | null = null;
 let reconnectTimer: number | null = null;
 let attempts = 0;
+let failedOpens = 0;
 
 function sendSubscribe(slug: string) {
   if (socket?.readyState === WebSocket.OPEN) {
@@ -39,8 +41,11 @@ function connect() {
     return;
   }
 
+  let opened = false;
   socket.onopen = () => {
+    opened = true;
     attempts = 0;
+    failedOpens = 0;
     for (const slug of roomHandlers.keys()) sendSubscribe(slug);
   };
 
@@ -59,6 +64,11 @@ function connect() {
 
   socket.onclose = () => {
     socket = null;
+    if (!opened) {
+      failedOpens += 1;
+      // Two failed handshakes usually mean Render is asleep/unreachable.
+      if (failedOpens >= 2) markBackendDown();
+    }
     // A failed/normal close always schedules a retry with backoff.
     scheduleReconnect();
   };
@@ -76,7 +86,10 @@ function scheduleReconnect() {
   const delay = Math.min(1000 * 2 ** Math.min(attempts - 1, 4), 15_000);
   reconnectTimer = window.setTimeout(() => {
     reconnectTimer = null;
-    connect();
+    void backendReachable().then((ok) => {
+      if (ok) connect();
+      else scheduleReconnect();
+    });
   }, delay);
 }
 
