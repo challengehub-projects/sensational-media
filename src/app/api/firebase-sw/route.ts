@@ -14,33 +14,66 @@ const HAS_CONFIG = Boolean(
 );
 
 if (HAS_CONFIG) {
-  importScripts("https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js");
-  importScripts("https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging-compat.js");
+  try {
+    importScripts("https://www.gstatic.com/firebasejs/12.19.0/firebase-app-compat.js");
+    importScripts("https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging-compat.js");
 
-  if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
-  const messaging = firebase.messaging();
-
-  messaging.setBackgroundMessageHandler(function (payload) {
-    const notification = payload.notification || {};
-    const data = payload.data || {};
-    const title = notification.title || data.title || "Sensational Media";
-    const body = notification.body || data.body || "Fresh gist just dropped.";
-    const rawUrl = data.url || data.postUrl || "/";
-    let target = rawUrl;
-    try {
-      target = new URL(rawUrl, self.location.origin).href;
-    } catch (error) {
-      target = self.location.origin + "/";
+    if (self.firebase && (!firebase.apps || !firebase.apps.length)) {
+      firebase.initializeApp(FIREBASE_CONFIG);
     }
 
-    return self.registration.showNotification(title, {
-      body: body,
-      icon: "/logo.jpg",
-      badge: "/logo.jpg",
-      tag: "sensational-media",
-      data: { url: target },
-    });
-  });
+    if (self.firebase && firebase.messaging) {
+      const messaging = firebase.messaging();
+      if (messaging && typeof messaging.onBackgroundMessage === "function") {
+        messaging.onBackgroundMessage(function (payload) {
+          const notification = (payload && payload.notification) || {};
+          const data = (payload && payload.data) || {};
+          const title = notification.title || data.title || "Sensational Media";
+          const body = notification.body || data.body || "Fresh gist just dropped. Tap to read.";
+          const rawUrl = data.url || data.postUrl || "/";
+          let target = rawUrl;
+          try {
+            target = new URL(rawUrl, self.location.origin).href;
+          } catch (error) {
+            target = self.location.origin + "/";
+          }
+
+          return self.registration.showNotification(title, {
+            body: body,
+            icon: "/logo.jpg",
+            badge: "/logo.jpg",
+            tag: "sensational-media",
+            data: { url: target },
+          });
+        });
+      } else if (messaging && typeof messaging.setBackgroundMessageHandler === "function") {
+        messaging.setBackgroundMessageHandler(function (payload) {
+          const notification = (payload && payload.notification) || {};
+          const data = (payload && payload.data) || {};
+          const title = notification.title || data.title || "Sensational Media";
+          const body = notification.body || data.body || "Fresh gist just dropped. Tap to read.";
+          const rawUrl = data.url || data.postUrl || "/";
+          let target = rawUrl;
+          try {
+            target = new URL(rawUrl, self.location.origin).href;
+          } catch (error) {
+            target = self.location.origin + "/";
+          }
+
+          return self.registration.showNotification(title, {
+            body: body,
+            icon: "/logo.jpg",
+            badge: "/logo.jpg",
+            tag: "sensational-media",
+            data: { url: target },
+          });
+        });
+      }
+    }
+  } catch (err) {
+    // Keep the service worker installable even if Firebase messaging setup fails.
+    console.error("[firebase-sw] init failed", err);
+  }
 }
 
 self.addEventListener("install", function (event) {
@@ -75,6 +108,9 @@ self.addEventListener("notificationclick", function (event) {
   );
 });
 `.trim();
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export function GET() {
   return new NextResponse(script, {
