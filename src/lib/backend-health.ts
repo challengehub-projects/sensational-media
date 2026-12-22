@@ -1,6 +1,4 @@
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "https://dsm-server-gu92.onrender.com"
-).replace(/\/$/, "");
+import { apiUrl } from "@/lib/api-url";
 
 const DOWN_TTL = 30_000;
 
@@ -36,7 +34,7 @@ export function backendReachable(timeoutMs = 2_500): Promise<boolean> {
 
   pending = (async () => {
     try {
-      const res = await fetch(`${API_URL}/api/health`, {
+      const res = await fetch(`${apiUrl()}/api/health`, {
         cache: "no-store",
         signal: AbortSignal.timeout(timeoutMs),
       });

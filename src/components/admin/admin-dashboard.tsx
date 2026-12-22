@@ -12,6 +12,7 @@ import {
   type PostPayload,
   type Subscriber,
 } from "@/lib/admin-api";
+import { friendlyApiError } from "@/lib/api-errors";
 import { CATEGORY_LABELS, categoryLabel, formatDate } from "@/lib/utils";
 import type { Category } from "@/lib/types";
 
@@ -55,12 +56,6 @@ const btnPrimary =
   "inline-flex items-center justify-center rounded-full bg-[#C99700] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#A67F00] disabled:opacity-50";
 const btnGhost =
   "inline-flex items-center justify-center rounded-full border border-black/10 bg-white px-4 py-2 text-sm font-semibold text-zinc-700 transition hover:border-[#C99700] hover:text-[#A67F00] disabled:opacity-50";
-
-function message(err: unknown) {
-  if (err instanceof Error) return err.message;
-  if (typeof err === "string") return err;
-  return "Something went wrong";
-}
 
 type Toast = { id: number; kind: "success" | "error" | "info"; message: string };
 
@@ -229,14 +224,7 @@ export function AdminDashboard() {
 
   const flag = useCallback(
     (err: unknown) => {
-      const raw = message(err);
-      const lower = raw.toLowerCase();
-      const text =
-        lower.includes("failed to fetch") || lower.includes("networkerror") || lower.includes("load failed")
-          ? "Can't connect to the server right now. Please try again in a moment."
-          : lower.includes("taking too long") || lower.includes("waking up")
-            ? "The server is waking up. Please try again in a moment."
-            : raw;
+      const text = friendlyApiError(err).message;
       setError(text);
       setNotice("");
       pushToast("error", text);

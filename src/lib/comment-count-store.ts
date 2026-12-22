@@ -1,8 +1,6 @@
-type Listener = (count: number) => void;
+import { apiUrl } from "@/lib/api-url";
 
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "https://dsm-server-gu92.onrender.com"
-).replace(/\/$/, "");
+type Listener = (count: number) => void;
 
 const counts = new Map<string, number>();
 const listeners = new Map<string, Set<Listener>>();
@@ -52,7 +50,7 @@ export function refreshCommentCounts(): Promise<void> {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 8000);
     try {
-      const res = await fetch(`${API_URL}/api/posts?status=published&limit=100`, {
+      const res = await fetch(`${apiUrl()}/api/posts?status=published&limit=100`, {
         cache: "no-store",
         signal: controller.signal,
       });
@@ -66,7 +64,7 @@ export function refreshCommentCounts(): Promise<void> {
         if (slug) setCommentCount(slug, readCount(row));
       }
     } catch {
-      // Keep the server-rendered number if the backend is still waking up.
+      // Keep the server-rendered number if the backend is still starting up.
     } finally {
       window.clearTimeout(timeout);
       pendingRefresh = null;

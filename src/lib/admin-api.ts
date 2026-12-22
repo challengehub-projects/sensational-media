@@ -1,6 +1,5 @@
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "https://dsm-server-gu92.onrender.com"
-).replace(/\/$/, "");
+import { apiUrl } from "@/lib/api-url";
+import { friendlyApiError } from "@/lib/api-errors";
 const TOKEN_KEY = "dsm_admin_token";
 
 export type AdminPost = {
@@ -82,20 +81,6 @@ export function setAdminToken(token: string | null) {
   else window.sessionStorage.removeItem(TOKEN_KEY);
 }
 
-function friendlyNetworkError(err: unknown): Error {
-  if (err instanceof Error) {
-    const msg = err.message.toLowerCase();
-    if (err.name === "AbortError" || msg.includes("aborted")) {
-      return new Error("Server is waking up. Please try again in a moment.");
-    }
-    if (msg.includes("failed to fetch") || msg.includes("networkerror") || msg.includes("load failed")) {
-      return new Error("Can't connect to the server right now. Please try again in a moment.");
-    }
-    return err;
-  }
-  return new Error("Something went wrong. Please try again.");
-}
-
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken();
   const headers = new Headers(init.headers);
@@ -107,7 +92,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const res = await fetch(`${API_URL}${path}`, {
+    const res = await fetch(`${apiUrl()}${path}`, {
       ...init,
       headers,
       signal: controller.signal,
@@ -125,7 +110,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     }
     return json.data as T;
   } catch (err) {
-    throw friendlyNetworkError(err);
+    throw friendlyApiError(err);
   } finally {
     clearTimeout(timeout);
   }

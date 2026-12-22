@@ -1,17 +1,13 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { wsUrl } from "@/lib/api-url";
 import { backendReachable, isBackendKnownDown, markBackendDown } from "@/lib/backend-health";
 
 export type RealtimeMessage =
   | { type: "comments"; slug: string; action: "created" | "updated" | "deleted"; id?: string }
   | { type: "post"; slug: string; action: "likes" | "views"; value: number }
   | { type: "content" };
-
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "https://dsm-server-gu92.onrender.com"
-).replace(/\/$/, "");
-const WS_URL = `${API_URL.replace(/^http/, "ws")}/api/realtime`;
 
 type Handler = (message: RealtimeMessage) => void;
 
@@ -34,7 +30,7 @@ function connect() {
     return;
   }
   try {
-    socket = new WebSocket(WS_URL);
+    socket = new WebSocket(wsUrl());
   } catch {
     scheduleReconnect();
     return;

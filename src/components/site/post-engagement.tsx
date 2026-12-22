@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Comment, CommentMode } from "@/lib/types";
 import { engagementApi, getDeviceId } from "@/lib/engagement-api";
+import { friendlyApiError } from "@/lib/api-errors";
 import { refreshCommentCounts } from "@/lib/comment-count-store";
 import { setViewCount } from "@/lib/engagement-store";
 import { formatCount, formatDate } from "@/lib/utils";
@@ -513,14 +514,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   const likedCommentsRef = useRef<Record<string, boolean>>({});
 
   const showFeedback = useCallback((kind: Feedback["kind"], title: string, message: string) => {
-    const m = message.toLowerCase();
-    const clean =
-      m.includes("failed to fetch") || m.includes("networkerror") || m.includes("load failed")
-        ? "Can't connect to the server right now. Please try again in a moment."
-        : m.includes("taking too long") || m.includes("waking up")
-          ? "The server is taking a bit longer than usual. Please try again in a moment."
-          : message;
-    setFeedback({ kind, title, message: clean });
+    setFeedback({ kind, title, message: friendlyApiError(new Error(message)).message });
   }, []);
 
   const totalComments = useMemo(() => countComments(comments), [comments]);
