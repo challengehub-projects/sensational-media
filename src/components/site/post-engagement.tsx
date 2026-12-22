@@ -189,6 +189,10 @@ function stickerToken(id: string) {
   return `[[sticker:${id}]]`;
 }
 
+function hasStickerToken(text: string) {
+  return /\[\[sticker:[a-z0-9-]+\]\]/.test(text);
+}
+
 function commentPreview(text: string) {
   return text.replace(STICKER_TOKEN, (_, id: string) => STICKER_BY_ID.get(id)?.emoji ?? "");
 }
@@ -200,11 +204,13 @@ function EmojiPickerButton({
   onChange,
   textareaRef,
   variant = "inline",
+  onStickerTap,
 }: {
   value: string;
   onChange: (next: string) => void;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   variant?: "bar" | "inline";
+  onStickerTap?: (token: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"emoji" | "sticker">("emoji");
@@ -346,8 +352,15 @@ function EmojiPickerButton({
                 <button
                   key={sticker.id}
                   type="button"
-                  onClick={() => insertSnippet(stickerToken(sticker.id))}
-                  aria-label={`Insert ${sticker.label} sticker`}
+                  onClick={() => {
+                    if (onStickerTap) {
+                      onStickerTap(stickerToken(sticker.id));
+                      setOpen(false);
+                    } else {
+                      insertSnippet(stickerToken(sticker.id));
+                    }
+                  }}
+                  aria-label={`${onStickerTap ? "Post" : "Insert"} ${sticker.label} sticker`}
                   className="flex flex-col items-center gap-0.5 rounded-xl p-1.5 transition hover:bg-[#FFF7E0] active:scale-95"
                 >
                   <Image
@@ -363,7 +376,9 @@ function EmojiPickerButton({
               ))}
             </div>
           )}
-          <p className="mt-2 text-[11px] text-zinc-400">Text, emojis &amp; stickers only for now.</p>
+          <p className="mt-2 text-[11px] text-zinc-400">
+            {onStickerTap ? "Tap a sticker to post it right away." : "Text, emojis & stickers only for now."}
+          </p>
         </div>
       )}
     </div>
@@ -683,6 +698,8 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   }
 
   function startEdit(comment: Comment) {
+    // Sticker comments are delete-only.
+    if (hasStickerToken(comment.body)) return;
     setEditingId(comment.id);
     setEditBody(comment.body);
     setReplyTo(null);
@@ -698,8 +715,8 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     setEditingName(false);
   }
 
-  async function submitComment() {
-    const trimmed = body.trim();
+  async function submitComment(overrideBody?: string) {
+    const trimmed = (overrideBody ?? body).trim();
     if (trimmed.length < 3) {
       showFeedback("error", "Empty comment", "Write a real comment first.");
       return;
@@ -732,6 +749,12 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     } finally {
       setCommentBusyId(null);
     }
+  }
+
+  function postStickerNow(token: string) {
+    const merged = `${body.trim()} ${token}`.trim();
+    setBody(merged);
+    void submitComment(merged);
   }
 
   function onSubmit(e: React.FormEvent) {
@@ -1115,7 +1138,13 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                   )}
 
                   <div className="flex items-center gap-2">
-                    <EmojiPickerButton value={body} onChange={setBody} textareaRef={textareaRef} variant="bar" />
+                    <EmojiPickerButton
+                      value={body}
+                      onChange={setBody}
+                      textareaRef={textareaRef}
+                      variant="bar"
+                      onStickerTap={postStickerNow}
+                    />
                     <label htmlFor="modal-comment-body" className="sr-only">Comment</label>
                     <textarea
                       ref={textareaRef}
@@ -1360,13 +1389,15 @@ function CommentItem({
             </button>
             {mine && !editing && (
               <>
-                <button
-                  type="button"
-                  onClick={() => onEdit(comment)}
-                  className="text-[#8A6508] hover:underline"
-                >
-                  Edit
-                </button>
+                {!hasStickerToken(comment.body) && (
+                  <button
+                    type="button"
+                    onClick={() => onEdit(comment)}
+                    className="text-[#8A6508] hover:underline"
+                  >
+                    Edit
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={busy}
