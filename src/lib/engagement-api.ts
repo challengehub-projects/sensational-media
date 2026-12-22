@@ -1,5 +1,5 @@
 import type { Comment } from "@/lib/types";
-import { isBackendKnownDown, markBackendDown } from "@/lib/backend-health";
+import { backendReachable, isBackendKnownDown, markBackendDown, markBackendUp } from "@/lib/backend-health";
 
 const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "https://dsm-server-gu92.onrender.com"
@@ -42,12 +42,18 @@ function friendlyNetworkError(err: unknown): Error {
   return new Error("Something went wrong. Please try again.");
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 6_000): Promise<T> {
   if (isBackendKnownDown()) {
     throw new Error("Server is waking up. Please try again in a moment.");
   }
+  // Check once before the first request. If Render is asleep this fails fast
+  // instead of leaving the reader waiting through a long connection timeout.
+  if (!(await backendReachable(2_500))) {
+    throw new Error("Server is waking up. Please try again in a moment.");
+  }
+
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 25_000);
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(`${API_URL}${path}`, {
       ...init,
@@ -72,6 +78,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       const msg = details ? `${base || "Something went wrong"} — ${details}` : base;
       throw new Error(msg && msg !== "Failed to fetch" ? msg : "Something went wrong. Please try again.");
     }
+    markBackendUp();
     return json.data as T;
   } catch (err) {
     throw friendlyNetworkError(err);
@@ -151,9 +158,13 @@ export const engagementApi = {
   },
 
   trackView(slug: string, deviceId: string) {
-    return request<{ id: string; views: number }>(`/api/posts/${encodeURIComponent(slug)}/view`, {
-      method: "POST",
-      body: JSON.stringify({ deviceId }),
-    });
+    return request<{ id: string; views: number }>(
+      `/api/posts/${encodeURIComponent(slug)}/view`,
+      {
+        method: "POST",
+        body: JSON.stringify({ deviceId }),
+      },
+      5_000,
+    );
   },
 };

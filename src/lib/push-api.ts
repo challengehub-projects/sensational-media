@@ -1,17 +1,20 @@
-import { isBackendKnownDown, markBackendDown } from "@/lib/backend-health";
+import { backendReachable, isBackendKnownDown, markBackendDown, markBackendUp } from "@/lib/backend-health";
 import { getDeviceId } from "@/lib/engagement-api";
 
 const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "https://dsm-server-gu92.onrender.com"
 ).replace(/\/$/, "");
 
-async function post(path: string, body: Record<string, unknown>) {
+async function post(path: string, body: Record<string, unknown>, timeoutMs = 6_000) {
   if (isBackendKnownDown()) {
+    throw new Error("Server is waking up. Please try again in a moment.");
+  }
+  if (!(await backendReachable(2_500))) {
     throw new Error("Server is waking up. Please try again in a moment.");
   }
 
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 15_000);
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const res = await fetch(`${API_URL}${path}`, {
@@ -30,6 +33,7 @@ async function post(path: string, body: Record<string, unknown>) {
       const msg = json.error?.message;
       throw new Error(msg && msg !== "Failed to fetch" ? msg : "Could not save the notification settings.");
     }
+    markBackendUp();
     return json.data;
   } catch (err) {
     if (err instanceof Error) {

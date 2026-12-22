@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { backendReachable, markBackendDown } from "@/lib/backend-health";
+import { backendReachable, isBackendKnownDown, markBackendDown } from "@/lib/backend-health";
 
 export type RealtimeMessage =
   | { type: "comments"; slug: string; action: "created" | "updated" | "deleted"; id?: string }
@@ -20,7 +20,6 @@ const roomHandlers = new Map<string, Set<Handler>>();
 let socket: WebSocket | null = null;
 let reconnectTimer: number | null = null;
 let attempts = 0;
-let failedOpens = 0;
 
 function sendSubscribe(slug: string) {
   if (socket?.readyState === WebSocket.OPEN) {
@@ -29,7 +28,7 @@ function sendSubscribe(slug: string) {
 }
 
 function connect() {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || isBackendKnownDown()) return;
   // Do not open a second socket while one is connecting or already open.
   if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
     return;
@@ -45,7 +44,6 @@ function connect() {
   socket.onopen = () => {
     opened = true;
     attempts = 0;
-    failedOpens = 0;
     for (const slug of roomHandlers.keys()) sendSubscribe(slug);
   };
 
@@ -65,9 +63,9 @@ function connect() {
   socket.onclose = () => {
     socket = null;
     if (!opened) {
-      failedOpens += 1;
-      // Two failed handshakes usually mean Render is asleep/unreachable.
-      if (failedOpens >= 2) markBackendDown();
+      // One failed handshake is usually enough to tell Render is asleep.
+      // Mark it down so we stop opening sockets and spamming the console.
+      markBackendDown();
     }
     // A failed/normal close always schedules a retry with backoff.
     scheduleReconnect();
@@ -86,7 +84,7 @@ function scheduleReconnect() {
   const delay = Math.min(1000 * 2 ** Math.min(attempts - 1, 4), 15_000);
   reconnectTimer = window.setTimeout(() => {
     reconnectTimer = null;
-    void backendReachable().then((ok) => {
+    void backendReachable(2_500).then((ok) => {
       if (ok) connect();
       else scheduleReconnect();
     });
@@ -102,7 +100,12 @@ export function onRealtime(handler: Handler, slug?: string): () => void {
   } else {
     globalHandlers.add(handler);
   }
-  connect();
+  // Gate the socket on a quick health check. If the backend is asleep, skip
+  // the WebSocket entirely and retry quietly with backoff.
+  void backendReachable(2_500).then((ok) => {
+    if (ok) connect();
+    else scheduleReconnect();
+  });
 
   return () => {
     if (slug) {
