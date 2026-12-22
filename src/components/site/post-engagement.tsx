@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Comment, CommentMode } from "@/lib/types";
 import { engagementApi, getDeviceId } from "@/lib/engagement-api";
@@ -160,6 +161,38 @@ const EMOJI_GROUPS = [
   },
 ] as const;
 
+const STICKERS = [
+  { id: "fire", label: "Fire", emoji: "🔥" },
+  { id: "laugh", label: "Laughing", emoji: "😂" },
+  { id: "love", label: "Love", emoji: "😍" },
+  { id: "shock", label: "Shocked", emoji: "😱" },
+  { id: "mind", label: "Mind blown", emoji: "🤯" },
+  { id: "clap", label: "Applause", emoji: "👏" },
+  { id: "thumbs", label: "Thumbs up", emoji: "👍" },
+  { id: "eyes", label: "Eyes on it", emoji: "👀" },
+  { id: "cry", label: "Crying", emoji: "😭" },
+  { id: "cool", label: "Cool", emoji: "😎" },
+  { id: "party", label: "Party", emoji: "🥳" },
+  { id: "facepalm", label: "Facepalm", emoji: "🤦" },
+  { id: "sleep", label: "Sleepy", emoji: "😴" },
+  { id: "hype", label: "Hype", emoji: "🚀" },
+  { id: "pray", label: "Please", emoji: "🙏" },
+  { id: "naija", label: "Naija", emoji: "🇳🇬" },
+] as const;
+
+const STICKER_BY_ID = new Map<string, (typeof STICKERS)[number]>(
+  STICKERS.map((s) => [s.id, s]),
+);
+const STICKER_TOKEN = /\[\[sticker:([a-z0-9-]+)\]\]/g;
+
+function stickerToken(id: string) {
+  return `[[sticker:${id}]]`;
+}
+
+function commentPreview(text: string) {
+  return text.replace(STICKER_TOKEN, (_, id: string) => STICKER_BY_ID.get(id)?.emoji ?? "");
+}
+
 const COMMENT_MAX_LENGTH = 2000;
 
 function EmojiPickerButton({
@@ -174,6 +207,7 @@ function EmojiPickerButton({
   variant?: "bar" | "inline";
 }) {
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"emoji" | "sticker">("emoji");
   const [tab, setTab] = useState(0);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -197,17 +231,18 @@ function EmojiPickerButton({
     };
   }, [open]);
 
-  function insertEmoji(emoji: string) {
+  function insertSnippet(snippet: string) {
     const el = textareaRef.current;
     const start = el?.selectionStart ?? value.length;
     const end = el?.selectionEnd ?? value.length;
-    const next = value.slice(0, start) + emoji + value.slice(end);
+    const next = value.slice(0, start) + snippet + value.slice(end);
     if (next.length > COMMENT_MAX_LENGTH) return;
+    // Facebook-style: keep the pack open so readers can tap several emojis/stickers.
     onChange(next);
-    setOpen(false);
     requestAnimationFrame(() => {
-      el?.focus();
-      const caret = start + emoji.length;
+      // On desktop return focus for quick typing; on mobile keep the pack visible.
+      if (window.matchMedia("(pointer: fine)").matches) el?.focus();
+      const caret = start + snippet.length;
       el?.setSelectionRange(caret, caret);
     });
   }
@@ -217,9 +252,9 @@ function EmojiPickerButton({
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        aria-label="Add emoji"
+        aria-label="Add emoji or sticker"
         aria-expanded={open}
-        title="Add emoji"
+        title="Emoji & stickers"
         className={
           variant === "bar"
             ? `inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
@@ -239,47 +274,96 @@ function EmojiPickerButton({
             variant === "bar" ? "left-0" : "right-0"
           }`}
         >
-          <div className="mb-2 flex items-center justify-between">
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#C99700]">Add emoji</p>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1 rounded-full bg-zinc-100 p-0.5">
+              <button
+                type="button"
+                onClick={() => setMode("emoji")}
+                aria-pressed={mode === "emoji"}
+                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                  mode === "emoji" ? "bg-white text-[#8A6508] shadow-sm" : "text-zinc-500 hover:text-zinc-800"
+                }`}
+              >
+                Emoji
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("sticker")}
+                aria-pressed={mode === "sticker"}
+                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                  mode === "sticker" ? "bg-white text-[#8A6508] shadow-sm" : "text-zinc-500 hover:text-zinc-800"
+                }`}
+              >
+                Stickers
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              aria-label="Close emoji picker"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-100"
+              aria-label="Close emoji and sticker pack"
+              title="Close pack"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-600 transition hover:bg-zinc-200 hover:text-zinc-900"
             >
               <IconClose />
             </button>
           </div>
-          <div className="mb-2 flex items-center gap-1 border-b border-black/8 pb-2">
-            {EMOJI_GROUPS.map((group, i) => (
-              <button
-                key={group.label}
-                type="button"
-                onClick={() => setTab(i)}
-                aria-label={group.label}
-                aria-pressed={tab === i}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg text-base transition ${
-                  tab === i ? "bg-[#FFF2CC] ring-1 ring-[#C99700]/40" : "hover:bg-zinc-100"
-                }`}
-              >
-                {group.icon}
-              </button>
-            ))}
-          </div>
-          <div className="grid max-h-44 grid-cols-8 gap-1 overflow-y-auto">
-            {EMOJI_GROUPS[tab].emojis.map((emoji, i) => (
-              <button
-                key={`${emoji}-${i}`}
-                type="button"
-                onClick={() => insertEmoji(emoji)}
-                aria-label={`Insert ${emoji}`}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-xl leading-none transition hover:bg-[#FFF7E0] active:scale-95"
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
-          <p className="mt-2 text-[11px] text-zinc-400">Text and emojis only for now.</p>
+
+          {mode === "emoji" ? (
+            <>
+              <div className="mb-2 flex items-center gap-1 border-b border-black/8 pb-2">
+                {EMOJI_GROUPS.map((group, i) => (
+                  <button
+                    key={group.label}
+                    type="button"
+                    onClick={() => setTab(i)}
+                    aria-label={group.label}
+                    aria-pressed={tab === i}
+                    className={`flex h-8 w-8 items-center justify-center rounded-lg text-base transition ${
+                      tab === i ? "bg-[#FFF2CC] ring-1 ring-[#C99700]/40" : "hover:bg-zinc-100"
+                    }`}
+                  >
+                    {group.icon}
+                  </button>
+                ))}
+              </div>
+              <div className="grid max-h-44 grid-cols-8 gap-1 overflow-y-auto">
+                {EMOJI_GROUPS[tab].emojis.map((emoji, i) => (
+                  <button
+                    key={`${emoji}-${i}`}
+                    type="button"
+                    onClick={() => insertSnippet(emoji)}
+                    aria-label={`Insert ${emoji}`}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-xl leading-none transition hover:bg-[#FFF7E0] active:scale-95"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="grid max-h-56 grid-cols-4 gap-1.5 overflow-y-auto">
+              {STICKERS.map((sticker) => (
+                <button
+                  key={sticker.id}
+                  type="button"
+                  onClick={() => insertSnippet(stickerToken(sticker.id))}
+                  aria-label={`Insert ${sticker.label} sticker`}
+                  className="flex flex-col items-center gap-0.5 rounded-xl p-1.5 transition hover:bg-[#FFF7E0] active:scale-95"
+                >
+                  <Image
+                    src={`/stickers/${sticker.id}.svg`}
+                    alt=""
+                    width={52}
+                    height={52}
+                    unoptimized
+                    className="h-[52px] w-[52px]"
+                  />
+                  <span className="truncate text-[10px] font-medium text-zinc-500">{sticker.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="mt-2 text-[11px] text-zinc-400">Text, emojis &amp; stickers only for now.</p>
         </div>
       )}
     </div>
@@ -287,11 +371,28 @@ function EmojiPickerButton({
 }
 
 function CommentBody({ text }: { text: string }) {
-  // Render URLs as clickable links; keep everything else as plain text.
-  const parts = text.split(/(https?:\/\/[^\s<]+)/g);
+  // Render sticker tokens as images and URLs as clickable links.
+  const parts = text.split(/(\[\[sticker:[a-z0-9-]+\]\]|https?:\/\/[^\s<]+)/g);
   return (
     <p className="mt-1 whitespace-pre-wrap break-words text-[15px] leading-7 text-zinc-700">
       {parts.map((part, i) => {
+        const stickerMatch = /^\[\[sticker:([a-z0-9-]+)\]\]$/.exec(part);
+        if (stickerMatch) {
+          const sticker = STICKER_BY_ID.get(stickerMatch[1]);
+          if (sticker) {
+            return (
+              <Image
+                key={i}
+                src={`/stickers/${sticker.id}.svg`}
+                alt={sticker.label}
+                width={36}
+                height={36}
+                unoptimized
+                className="mx-0.5 inline-block h-9 w-9 align-[-0.4em]"
+              />
+            );
+          }
+        }
         if (/^https?:\/\/[^\s<]+$/.test(part)) {
           const clean = part.replace(/[),.;!?]+$/g, "");
           const trailing = part.slice(clean.length);
@@ -759,7 +860,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                   <p className="text-sm font-semibold text-zinc-900">{c.authorName}</p>
                   <p className="text-xs text-zinc-500">{formatDate(c.createdAt)}</p>
                 </div>
-                <p className="mt-1.5 line-clamp-2 text-sm leading-6 text-zinc-700">{c.body}</p>
+                <p className="mt-1.5 line-clamp-2 text-sm leading-6 text-zinc-700">{commentPreview(c.body)}</p>
                 {c.replies && c.replies.length > 0 && (
                   <p className="mt-2 text-xs font-medium text-[#8A6508]">{c.replies.length} repl{c.replies.length === 1 ? "y" : "ies"}</p>
                 )}
@@ -896,7 +997,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                   </div>
                   <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
                     <p className="mb-3 max-h-24 overflow-hidden rounded-xl bg-[#FFF7E0] p-3 text-sm leading-6 text-[#6B4E05]">
-                      {activeReplyParent.body}
+                      {commentPreview(activeReplyParent.body)}
                     </p>
                     <div className="space-y-2.5">
                       {(activeReplyParent.replies || []).map((r) => (
