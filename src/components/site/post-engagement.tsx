@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Comment, CommentMode } from "@/lib/types";
 import { engagementApi, getDeviceId } from "@/lib/engagement-api";
 import { refreshCommentCounts } from "@/lib/comment-count-store";
@@ -98,6 +98,179 @@ function IconAlert() {
       <path d="M12 9v5" strokeLinecap="round" />
       <circle cx="12" cy="17.2" r="0.9" fill="currentColor" stroke="none" />
     </svg>
+  );
+}
+function IconSmile() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8.5 14.2a4.2 4.2 0 0 0 7 0" strokeLinecap="round" />
+      <circle cx="9" cy="9.7" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="9.7" r="0.9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+const EMOJI_GROUPS = [
+  {
+    label: "Smileys",
+    icon: "😀",
+    emojis: [
+      "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂",
+      "🙂", "😊", "😍", "🥰", "😘", "😋", "😜", "🤪",
+      "🤔", "🫡", "😎", "🥳", "😏", "😒", "😭", "😤",
+      "😱", "🤯", "😳", "🫠", "😴", "🤤", "😬", "🙄",
+    ],
+  },
+  {
+    label: "Hands",
+    icon: "👏",
+    emojis: [
+      "👍", "👎", "👏", "🙌", "🤝", "🙏", "💪", "👊",
+      "✌️", "🤞", "🤟", "🤘", "👌", "🤌", "🫶", "👋",
+      "🫰", "🫵", "☝️", "✍️", "👐", "🤲", "💅", "🦾",
+    ],
+  },
+  {
+    label: "Love",
+    icon: "❤️",
+    emojis: [
+      "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍",
+      "💖", "💘", "💕", "💞", "💯", "💥", "💫", "✨",
+      "🌟", "⭐", "🎉", "🎊", "🎁", "🎈", "🥂", "🍾",
+    ],
+  },
+  {
+    label: "Vibes",
+    icon: "🔥",
+    emojis: [
+      "🔥", "🚀", "⚡", "💥", "👀", "🤫", "🤐", "🗣️",
+      "📢", "📣", "💬", "🫧", "🌚", "🌝", "😈", "👑",
+      "💎", "🏆", "🥇", "🎯", "🧠", "🫒", "☕", "🍿",
+    ],
+  },
+  {
+    label: "More",
+    icon: "🇳🇬",
+    emojis: [
+      "🇳🇬", "🦅", "💃", "🕺", "🎶", "🎤", "🎧", "🥁",
+      "🍽️", "🍲", "🍛", "🌶️", "🏠", "🚗", "✈️", "🌍",
+      "☀️", "🌧️", "🌈", "🐍", "🐪", "🦁", "🐐", "🙏🏾",
+    ],
+  },
+] as const;
+
+const COMMENT_MAX_LENGTH = 2000;
+
+function EmojiPickerButton({
+  value,
+  onChange,
+  textareaRef,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  textareaRef: RefObject<HTMLTextAreaElement | null>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState(0);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open]);
+
+  function insertEmoji(emoji: string) {
+    const el = textareaRef.current;
+    const start = el?.selectionStart ?? value.length;
+    const end = el?.selectionEnd ?? value.length;
+    const next = value.slice(0, start) + emoji + value.slice(end);
+    if (next.length > COMMENT_MAX_LENGTH) return;
+    onChange(next);
+    setOpen(false);
+    requestAnimationFrame(() => {
+      el?.focus();
+      const caret = start + emoji.length;
+      el?.setSelectionRange(caret, caret);
+    });
+  }
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-label="Add emoji"
+        aria-expanded={open}
+        title="Add emoji"
+        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${
+          open ? "bg-[#FFF2CC] text-[#8A6508]" : "text-zinc-500 hover:bg-[#FFF7E0] hover:text-[#8A6508]"
+        }`}
+      >
+        <IconSmile />
+      </button>
+
+      {open && (
+        <div className="absolute bottom-full right-0 z-30 mb-2 w-[min(312px,calc(100vw-2.5rem))] rounded-2xl border border-black/10 bg-white p-3 shadow-[0_16px_45px_rgba(0,0,0,0.18)]">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#C99700]">Add emoji</p>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Close emoji picker"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-zinc-500 transition hover:bg-zinc-100"
+            >
+              <IconClose />
+            </button>
+          </div>
+          <div className="mb-2 flex items-center gap-1 border-b border-black/8 pb-2">
+            {EMOJI_GROUPS.map((group, i) => (
+              <button
+                key={group.label}
+                type="button"
+                onClick={() => setTab(i)}
+                aria-label={group.label}
+                aria-pressed={tab === i}
+                className={`flex h-8 w-8 items-center justify-center rounded-lg text-base transition ${
+                  tab === i ? "bg-[#FFF2CC] ring-1 ring-[#C99700]/40" : "hover:bg-zinc-100"
+                }`}
+              >
+                {group.icon}
+              </button>
+            ))}
+          </div>
+          <div className="grid max-h-44 grid-cols-8 gap-1 overflow-y-auto">
+            {EMOJI_GROUPS[tab].emojis.map((emoji, i) => (
+              <button
+                key={`${emoji}-${i}`}
+                type="button"
+                onClick={() => insertEmoji(emoji)}
+                aria-label={`Insert ${emoji}`}
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-xl leading-none transition hover:bg-[#FFF7E0] active:scale-95"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-[11px] text-zinc-400">Text and emojis only for now.</p>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -814,7 +987,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                     </div>
                   )}
 
-                  <div>
+                  <div className="relative">
                     <label htmlFor="modal-comment-body" className="sr-only">Comment</label>
                     <textarea
                       ref={textareaRef}
@@ -823,12 +996,16 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                       onChange={(e) => setBody(e.target.value)}
                       placeholder={replyTo ? `Reply to ${replyingToName || "this comment"}...` : "Drop your gist..."}
                       rows={2}
-                      className="w-full resize-none rounded-xl border border-black/10 bg-zinc-50 px-3 py-2.5 text-sm outline-none transition focus:border-[#C99700] focus:bg-white"
+                      maxLength={COMMENT_MAX_LENGTH}
+                      className="w-full resize-none rounded-xl border border-black/10 bg-zinc-50 px-3 py-2.5 pr-12 text-sm outline-none transition focus:border-[#C99700] focus:bg-white"
                     />
+                    <div className="absolute bottom-2 right-2">
+                      <EmojiPickerButton value={body} onChange={setBody} textareaRef={textareaRef} />
+                    </div>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-[11px] leading-5 text-zinc-500">
-                      Be respectful. Links are allowed and will be clickable.
+                      Text &amp; emojis only. Be respectful — links are clickable.
                     </p>
                     <button type="submit" disabled={commentBusyId === "new"} className="rounded-full bg-[#C99700] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#B38600] disabled:opacity-60">
                       {commentBusyId === "new" ? "Posting…" : replyTo ? "Reply" : "Post"}
@@ -971,6 +1148,7 @@ function CommentItem({
   const replyCount = countComments(replies);
   const editing = editingId === comment.id;
   const busy = busyId === comment.id;
+  const editTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const tone = avatarTone(comment.authorName || "Reader");
   return (
@@ -994,12 +1172,19 @@ function CommentItem({
 
           {editing ? (
             <div className="mt-2">
-              <textarea
-                value={editValue}
-                onChange={(e) => onEditChange(e.target.value)}
-                rows={3}
-                className="w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm outline-none focus:border-[#C99700]"
-              />
+              <div className="relative">
+                <textarea
+                  ref={editTextareaRef}
+                  value={editValue}
+                  onChange={(e) => onEditChange(e.target.value)}
+                  rows={3}
+                  maxLength={COMMENT_MAX_LENGTH}
+                  className="w-full resize-none rounded-xl border border-black/10 bg-white px-3 py-2 pr-11 text-sm outline-none focus:border-[#C99700]"
+                />
+                <div className="absolute bottom-2 right-2">
+                  <EmojiPickerButton value={editValue} onChange={onEditChange} textareaRef={editTextareaRef} />
+                </div>
+              </div>
               <div className="mt-2 flex gap-2">
                 <button
                   type="button"
