@@ -166,10 +166,12 @@ function EmojiPickerButton({
   value,
   onChange,
   textareaRef,
+  variant = "inline",
 }: {
   value: string;
   onChange: (next: string) => void;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
+  variant?: "bar" | "inline";
 }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState(0);
@@ -218,15 +220,25 @@ function EmojiPickerButton({
         aria-label="Add emoji"
         aria-expanded={open}
         title="Add emoji"
-        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${
-          open ? "bg-[#FFF2CC] text-[#8A6508]" : "text-zinc-500 hover:bg-[#FFF7E0] hover:text-[#8A6508]"
-        }`}
+        className={
+          variant === "bar"
+            ? `inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                open ? "bg-[#FFF2CC] text-[#8A6508]" : "bg-zinc-100 text-zinc-600 hover:bg-[#FFF7E0] hover:text-[#8A6508]"
+              }`
+            : `inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                open ? "bg-[#FFF2CC] text-[#8A6508]" : "text-zinc-500 hover:bg-[#FFF7E0] hover:text-[#8A6508]"
+              }`
+        }
       >
         <IconSmile />
       </button>
 
       {open && (
-        <div className="absolute bottom-full right-0 z-30 mb-2 w-[min(312px,calc(100vw-2.5rem))] rounded-2xl border border-black/10 bg-white p-3 shadow-[0_16px_45px_rgba(0,0,0,0.18)]">
+        <div
+          className={`absolute bottom-full z-30 mb-2 w-[min(312px,calc(100vw-2.5rem))] rounded-2xl border border-black/10 bg-white p-3 shadow-[0_16px_45px_rgba(0,0,0,0.18)] ${
+            variant === "bar" ? "left-0" : "right-0"
+          }`}
+        >
           <div className="mb-2 flex items-center justify-between">
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#C99700]">Add emoji</p>
             <button
@@ -370,6 +382,16 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [copied, setCopied] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Keep the composer at a normal single-line height, growing only if needed.
+  useEffect(() => {
+    if (!open || !identityReady || editingName || commentMode !== "open") return;
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
+  }, [body, open, identityReady, editingName, commentMode]);
+
   // per-comment local likes (demo)
   const [likedComments, setLikedComments] = useState<Record<string, boolean>>({});
   const likedCommentsRef = useRef<Record<string, boolean>>({});
@@ -575,8 +597,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     setEditingName(false);
   }
 
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submitComment() {
     const trimmed = body.trim();
     if (trimmed.length < 3) {
       showFeedback("error", "Empty comment", "Write a real comment first.");
@@ -610,6 +631,11 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     } finally {
       setCommentBusyId(null);
     }
+  }
+
+  function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    void submitComment();
   }
 
   async function saveEdit(id: string) {
@@ -987,28 +1013,33 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                     </div>
                   )}
 
-                  <div className="relative">
+                  <div className="flex items-center gap-2">
+                    <EmojiPickerButton value={body} onChange={setBody} textareaRef={textareaRef} variant="bar" />
                     <label htmlFor="modal-comment-body" className="sr-only">Comment</label>
                     <textarea
                       ref={textareaRef}
                       id="modal-comment-body"
                       value={body}
                       onChange={(e) => setBody(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          if (body.trim() && commentBusyId !== "new") {
+                            void submitComment();
+                          }
+                        }
+                      }}
                       placeholder={replyTo ? `Reply to ${replyingToName || "this comment"}...` : "Drop your gist..."}
-                      rows={2}
+                      rows={1}
                       maxLength={COMMENT_MAX_LENGTH}
-                      className="w-full resize-none rounded-xl border border-black/10 bg-zinc-50 px-3 py-2.5 pr-12 text-sm outline-none transition focus:border-[#C99700] focus:bg-white"
+                      className="h-10 min-h-10 max-h-24 flex-1 resize-none rounded-[20px] border border-black/10 bg-zinc-50 px-4 py-2 text-sm leading-5 outline-none transition focus:border-[#C99700] focus:bg-white"
                     />
-                    <div className="absolute bottom-2 right-2">
-                      <EmojiPickerButton value={body} onChange={setBody} textareaRef={textareaRef} />
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="text-[11px] leading-5 text-zinc-500">
-                      Text &amp; emojis only. Be respectful — links are clickable.
-                    </p>
-                    <button type="submit" disabled={commentBusyId === "new"} className="rounded-full bg-[#C99700] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#B38600] disabled:opacity-60">
-                      {commentBusyId === "new" ? "Posting…" : replyTo ? "Reply" : "Post"}
+                    <button
+                      type="submit"
+                      disabled={commentBusyId === "new" || !body.trim()}
+                      className="inline-flex h-10 shrink-0 items-center justify-center rounded-full bg-[#C99700] px-4 text-sm font-semibold text-white transition hover:bg-[#B38600] disabled:opacity-50"
+                    >
+                      {commentBusyId === "new" ? "…" : replyTo ? "Reply" : "Post"}
                     </button>
                   </div>
                 </form>
