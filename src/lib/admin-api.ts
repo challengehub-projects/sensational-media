@@ -38,6 +38,41 @@ export type PostPayload = {
   readTimeMin: number;
   author: string;
   publishedAt?: string | null;
+  sendPush?: boolean;
+  pushTitle?: string;
+  pushBody?: string;
+};
+
+export type AdminPostSaveResult = AdminPost & {
+  pushBroadcastId?: string;
+  pushStatus?: string;
+  pushError?: string;
+};
+
+export type PushStats = {
+  totalSubscribers: number;
+  activeSubscribers: number;
+  hasDeliverableSubscribers?: boolean;
+  vapidConfigured: boolean;
+  publicKey: string | null;
+};
+
+export type PushBroadcast = {
+  id: string;
+  title: string;
+  body: string;
+  url: string | null;
+  image: string | null;
+  postId: string | null;
+  status: "sending" | "sent" | "partial" | "failed" | string;
+  totalCount: number;
+  sentCount: number;
+  failedCount: number;
+  removedCount: number;
+  sentBy: string;
+  error: string | null;
+  sentAt: string;
+  completedAt: string | null;
 };
 
 export type PendingComment = {
@@ -129,14 +164,14 @@ export const adminApi = {
   },
 
   createPost(payload: PostPayload) {
-    return request<AdminPost>("/api/admin/posts", {
+    return request<AdminPostSaveResult>("/api/admin/posts", {
       method: "POST",
       body: JSON.stringify(payload),
     });
   },
 
   updatePost(id: string, payload: Partial<PostPayload>) {
-    return request<AdminPost>(`/api/admin/posts/${id}`, {
+    return request<AdminPostSaveResult>(`/api/admin/posts/${id}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
@@ -183,11 +218,22 @@ export const adminApi = {
     });
   },
 
-  sendPush(title: string, body: string, url?: string) {
-    return request<{ successCount: number; failureCount: number }>("/api/admin/notifications/send", {
-      method: "POST",
-      body: JSON.stringify({ title, body, ...(url ? { url } : {}) }),
-    });
+  sendPush(payload: { title: string; body: string; url?: string; image?: string }) {
+    return request<{ id: string; broadcastId: string; status: string; sentCount: number; failedCount: number }>(
+      "/api/admin/notifications/send",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+
+  getPushStats() {
+    return request<PushStats>("/api/admin/push/stats");
+  },
+
+  listPushBroadcasts() {
+    return request<{ items: PushBroadcast[] }>("/api/admin/push/broadcasts?limit=50");
   },
 
   cacheStats() {

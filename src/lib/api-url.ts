@@ -1,5 +1,5 @@
 const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000"
+  process.env.NEXT_PUBLIC_API_URL || "https://dsm-server-gu92.onrender.com"
 ).replace(/\/$/, "");
 
 /** Always use the deployed API, including when testing the frontend locally. */

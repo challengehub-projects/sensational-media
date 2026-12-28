@@ -4,6 +4,7 @@ import "./globals.css";
 import { Header } from "@/components/site/header";
 import { Footer } from "@/components/site/footer";
 import { RealtimeSync } from "@/components/site/realtime-sync";
+import { PushPrompt } from "@/components/site/push-prompt";
 import { siteLinks } from "@/lib/site-links";
 
 const geistSans = Geist({
@@ -60,6 +61,7 @@ export default function RootLayout({
         <Header />
         <div className="flex-1">{children}</div>
         <Footer />
+        <PushPrompt />
       </body>
     </html>
   );

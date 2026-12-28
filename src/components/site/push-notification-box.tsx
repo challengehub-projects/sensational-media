@@ -1,14 +1,19 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
-  ForegroundNotification,
-  getPushStateSnapshot,
-  listenForForegroundMessages,
-  subscribeToPush,
-  subscribeToPushState,
-  unsubscribeFromPush,
-} from "@/lib/push-notifications";
+  PUSH_SUBSCRIBED_EVENT,
+  PUSH_UNSUBSCRIBED_EVENT,
+  isIosDevice,
+  isPushSupported,
+  isStandaloneApp,
+  isSubscribedNow,
+  recordDeniedPermission,
+  subscribeToWebPush,
+  unsubscribeFromWebPush,
+} from "@/lib/web-push";
+
+type CardStatus = "checking" | "unsupported" | "denied" | "on" | "idle";
 
 function IconBell({ className = "h-5 w-5" }: { className?: string }) {
   return (
@@ -28,37 +33,59 @@ function IconCheck() {
 }
 
 export function PushNotificationBox() {
-  const state = useSyncExternalStore(subscribeToPushState, getPushStateSnapshot, () => "checking");
+  const [status, setStatus] = useState<CardStatus>("checking");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [toast, setToast] = useState<ForegroundNotification | null>(null);
+  const iosNeedsInstall = isIosDevice() && !isStandaloneApp();
 
-  useEffect(() => {
-    let disposed = false;
-    let unsubscribe: (() => void) | undefined;
-
-    void listenForForegroundMessages((notification) => {
-      if (!disposed) setToast(notification);
-    }).then((fn) => {
-      unsubscribe = fn;
-      if (disposed) fn();
-    });
-
-    return () => {
-      disposed = true;
-      unsubscribe?.();
-    };
+  const refresh = useCallback(async () => {
+    try {
+      if (!isPushSupported()) {
+        setStatus("unsupported");
+        return;
+      }
+      if (Notification.permission === "denied") {
+        recordDeniedPermission();
+        setStatus("denied");
+        return;
+      }
+      setStatus((await isSubscribedNow()) ? "on" : "idle");
+    } catch {
+      setStatus("idle");
+    }
   }, []);
 
+  useEffect(() => {
+    void refresh();
+    const onChange = () => void refresh();
+    window.addEventListener(PUSH_SUBSCRIBED_EVENT, onChange);
+    window.addEventListener(PUSH_UNSUBSCRIBED_EVENT, onChange);
+    document.addEventListener("visibilitychange", onChange);
+    return () => {
+      window.removeEventListener(PUSH_SUBSCRIBED_EVENT, onChange);
+      window.removeEventListener(PUSH_UNSUBSCRIBED_EVENT, onChange);
+      document.removeEventListener("visibilitychange", onChange);
+    };
+  }, [refresh]);
+
   async function enable() {
+    if (!isPushSupported()) {
+      setMessage(
+        iosNeedsInstall
+          ? "On iPhone or iPad: tap Share in Safari, choose “Add to Home Screen”, then open the new icon to turn on alerts."
+          : "This browser doesn't support push notifications yet.",
+      );
+      return;
+    }
     setBusy(true);
     setMessage("");
     try {
-      await subscribeToPush();
+      await subscribeToWebPush();
       setMessage("You're all set. Fresh gist will land right on this device.");
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Could not turn on notifications. Please try again.");
     } finally {
+      await refresh();
       setBusy(false);
     }
   }
@@ -66,13 +93,30 @@ export function PushNotificationBox() {
   async function disable() {
     setBusy(true);
     setMessage("");
-    await unsubscribeFromPush();
-    setMessage("Notifications are off on this device.");
-    setBusy(false);
+    try {
+      await unsubscribeFromWebPush();
+      setMessage("Notifications are off on this device.");
+    } catch {
+      setMessage("Notifications are off on this device.");
+    } finally {
+      await refresh();
+      setBusy(false);
+    }
   }
 
-  const isOn = state === "on";
-  const disabled = busy || state === "checking" || state === "unconfigured" || state === "unsupported" || state === "denied";
+  const isOn = status === "on";
+  const disabled = busy || status === "checking" || (status === "unsupported" && !iosNeedsInstall) || status === "denied";
+
+  const helperText =
+    status === "on"
+      ? "You're set. When a fresh story drops, you'll get a tap-to-read alert. You can turn it off here anytime."
+      : status === "denied"
+        ? "Open this site's settings in your browser, allow notifications, then reload."
+        : status === "unsupported"
+          ? iosNeedsInstall
+            ? "On iPhone or iPad: tap Share in Safari, choose “Add to Home Screen”, then open the new icon to turn on alerts."
+            : "This browser doesn't support push notifications. The WhatsApp channel still has every update."
+          : "Tap the button and your browser will ask to allow notifications. No email or signup needed.";
 
   return (
     <section className="rounded-2xl border border-[#E11D2A]/15 bg-[#FFF8F8] p-6 shadow-sm">
@@ -92,17 +136,17 @@ export function PushNotificationBox() {
           {isOn ? <IconCheck /> : <IconBell />}
           {busy
             ? "Please wait…"
-            : state === "checking"
+            : status === "checking"
               ? "Checking…"
-              : state === "unconfigured"
-                ? "Alerts coming soon"
-                : state === "unsupported"
-                  ? "Not supported here"
-                  : state === "denied"
-                    ? "Blocked in browser"
-                    : isOn
-                      ? "Notifications are on"
-                      : "Turn on notifications"}
+              : status === "unsupported"
+                ? iosNeedsInstall
+                  ? "Add to Home Screen first"
+                  : "Not supported here"
+                : status === "denied"
+                  ? "Blocked in browser"
+                  : isOn
+                    ? "Notifications are on"
+                    : "Turn on notifications"}
         </button>
 
         {isOn && (
@@ -117,44 +161,12 @@ export function PushNotificationBox() {
         )}
       </div>
 
-      <p className="mt-3 text-xs leading-5 text-zinc-500">
-        {state === "on"
-          ? "You're set. When a fresh story drops, you'll get a tap-to-read alert."
-          : state === "unconfigured"
-            ? "We're finishing notification setup. The WhatsApp channel still has every update."
-            : state === "denied"
-              ? "Open this site's settings in your browser, allow notifications, then reload."
-              : "Tap the button and your browser will ask to allow notifications."}
-      </p>
+      <p className="mt-3 text-xs leading-5 text-zinc-500">{helperText}</p>
 
       {message && (
         <p aria-live="polite" className="mt-3 text-sm font-medium leading-6 text-[#C51622]">
           {message}
         </p>
-      )}
-
-      {toast && (
-        <div
-          role="status"
-          className="mt-4 flex items-start gap-3 rounded-xl border border-black/8 bg-white p-3 shadow-sm"
-        >
-          <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FFF0F1] text-[#E11D2A]">
-            <IconBell className="h-4 w-4" />
-          </span>
-          <a href={toast.url || "/"} className="min-w-0 flex-1" onClick={() => setToast(null)}>
-            <p className="text-sm font-bold text-zinc-950">{toast.title}</p>
-            <p className="text-sm leading-6 text-zinc-600">{toast.body}</p>
-            <p className="mt-1 text-xs font-bold text-[#C51622]">Tap to read now →</p>
-          </a>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            aria-label="Dismiss notification"
-            className="text-xs font-bold text-zinc-500 hover:text-zinc-900"
-          >
-            Close
-          </button>
-        </div>
       )}
     </section>
   );
