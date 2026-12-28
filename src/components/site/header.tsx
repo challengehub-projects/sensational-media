@@ -27,6 +27,13 @@ const DEFAULT_NAV: [Category, string][] = [
   ["finance", "Finance"],
 ];
 
+const TRUST_NAV = [
+  { href: "/about", label: "About" },
+  { href: "/contact", label: "Contact" },
+  { href: "/privacy-policy", label: "Privacy Policy" },
+  { href: "/disclaimer", label: "Disclaimer" },
+];
+
 const GROUP_LINKS = [
   {
     name: "WhatsApp",
@@ -299,6 +306,16 @@ export function Header() {
               key={slug}
               href={`/category/${slug}`}
               className="shrink-0 rounded-full px-3 py-1.5 font-medium text-zinc-700 hover:bg-zinc-100 hover:text-[#C99700]"
+            >
+              {label}
+            </Link>
+          ))}
+          <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-black/10" />
+          {TRUST_NAV.map(({ href, label }) => (
+            <Link
+              key={href}
+              href={href}
+              className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-zinc-500 hover:bg-zinc-100 hover:text-[#C99700]"
             >
               {label}
             </Link>
