@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
-export const dynamic = "force-static";
+// Dynamic so our explicit Cache-Control: no-cache headers are never overridden by static caching.
+export const dynamic = "force-dynamic";
 
 // Always point service worker API calls at the online backend.
 const API_ORIGIN = (process.env.NEXT_PUBLIC_API_URL || "https://dsm-server-gu92.onrender.com").replace(/\/$/, "");

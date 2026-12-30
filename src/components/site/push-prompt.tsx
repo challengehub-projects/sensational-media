@@ -211,16 +211,22 @@ export function PushPrompt() {
           role="dialog"
           aria-live="polite"
           aria-label="Subscribe to push notifications"
-          className="dsm-push-sheet pointer-events-auto mx-auto w-full max-w-xl rounded-3xl border border-black/10 bg-white p-4 shadow-[0_18px_50px_rgba(11,11,11,0.2)] sm:p-5"
+          className="dsm-push-sheet pointer-events-auto relative mx-auto w-full max-w-xl overflow-hidden rounded-3xl border border-black/10 bg-white p-4 shadow-[0_18px_50px_rgba(11,11,11,0.2)] sm:p-5"
         >
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-[#C99700]" />
           <div className="flex items-start gap-3.5">
             <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#E11D2A] text-white shadow-sm">
               <BellIcon />
             </span>
-            <p className="min-w-0 flex-1 pr-2 text-sm leading-6 text-zinc-800 sm:text-[15px] sm:leading-6">
-              Subscribe to Sensational Media notifications for breaking news and latest gist. You can disable
-              anytime.
-            </p>
+            <div className="min-w-0 flex-1 pr-2">
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#0B0B0B]">
+                Breaking news alerts <span className="text-[#C99700]">•</span> Sensational Media
+              </p>
+              <p className="mt-0.5 text-sm leading-6 text-zinc-800 sm:text-[15px] sm:leading-6">
+                Subscribe to Sensational Media notifications for breaking news and latest gist. You can disable
+                anytime.
+              </p>
+            </div>
             <button
               type="button"
               onClick={onLater}
