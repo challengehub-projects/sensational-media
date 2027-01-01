@@ -1138,14 +1138,7 @@ export function AdminDashboard() {
                     type="checkbox"
                     className="mt-1 h-4 w-4 accent-[#E11D2A]"
                     checked={form.sendPush}
-                    onChange={(e) =>
-                      setForm((f) => ({
-                        ...f,
-                        sendPush: e.target.checked,
-                        pushTitle: e.target.checked && !f.pushTitle ? f.title : f.pushTitle,
-                        pushBody: e.target.checked && !f.pushBody ? excerptFromStory(f.story, f.title) : f.pushBody,
-                      }))
-                    }
+                    onChange={(e) => setForm((f) => ({ ...f, sendPush: e.target.checked }))}
                   />
                   <span>
                     <span className="block text-sm font-semibold text-zinc-900">
@@ -1180,19 +1173,21 @@ export function AdminDashboard() {
                       <button
                         type="button"
                         className="font-semibold text-[#E11D2A] hover:underline"
-                        onClick={() =>
-                          setForm((f) => ({
-                            ...f,
-                            pushTitle: f.title,
-                            pushBody: excerptFromStory(f.story, f.title),
-                          }))
-                        }
+                        onClick={() => {
+                          setForm((f) => ({ ...f, pushTitle: "", pushBody: "" }));
+                          notify("Push message reset to headline & excerpt.", "info");
+                        }}
                       >
                         Reset to headline &amp; excerpt
                       </button>
                     </div>
                     <div className="rounded-xl border border-black/8 bg-white px-4 py-3">
-                      <p className="text-xs font-bold text-zinc-900">{effectivePushTitle}</p>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#A67F00]">
+                        {form.pushTitle.trim() || form.pushBody.trim()
+                          ? "Custom push message"
+                          : "Preview — using headline & excerpt"}
+                      </p>
+                      <p className="mt-1 text-xs font-bold text-zinc-900">{effectivePushTitle}</p>
                       <p className="mt-1 text-xs leading-5 text-zinc-600">{effectivePushBody}</p>
                     </div>
                     {form.status !== "published" && (
