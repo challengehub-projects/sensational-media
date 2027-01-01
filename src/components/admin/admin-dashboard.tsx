@@ -53,7 +53,8 @@ const EMPTY_FORM: FormState = {
   status: "published",
   commentMode: "open",
   pinnedHero: false,
-  sendPush: false,
+  // Default on: when a post is published, subscribers get a web push alert.
+  sendPush: true,
   pushTitle: "",
   pushBody: "",
 };
@@ -346,7 +347,10 @@ export function AdminDashboard() {
   // Refresh push stats/history when opening the Push tab and poll while a broadcast is sending.
   useEffect(() => {
     if (!session || tab !== "push") return;
-    void refreshPushData();
+    const t = window.setTimeout(() => {
+      void refreshPushData();
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [session, tab, refreshPushData]);
 
   useEffect(() => {
@@ -533,6 +537,7 @@ export function AdminDashboard() {
       status: post.status,
       commentMode: post.commentMode,
       pinnedHero: post.pinnedHero,
+      // Leave off when editing an existing post to avoid accidental duplicate blasts.
       sendPush: false,
       pushTitle: "",
       pushBody: "",
@@ -1124,7 +1129,14 @@ export function AdminDashboard() {
                       }))
                     }
                   />
-                  <span className="text-sm font-semibold text-zinc-900">Send push notification for this post</span>
+                  <span>
+                    <span className="block text-sm font-semibold text-zinc-900">
+                      Notify subscribers when this goes live
+                    </span>
+                    <span className="mt-0.5 block text-xs leading-5 text-zinc-500">
+                      Sends a web push alert to everyone subscribed on the website.
+                    </span>
+                  </span>
                 </label>
                 {form.sendPush && (
                   <div className="mt-3 space-y-3 border-t border-black/8 pt-3">

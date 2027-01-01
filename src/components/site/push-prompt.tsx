@@ -68,7 +68,6 @@ export function PushPrompt() {
   useEffect(() => {
     if (pathname.startsWith("/admin")) {
       stopTriggers();
-      setVisible(false);
       return;
     }
     if (!isPushSupported()) return;

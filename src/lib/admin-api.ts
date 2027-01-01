@@ -261,38 +261,59 @@ export const adminApi = {
 };
 
 async function uploadOneImage(file: File): Promise<string> {
-  const sig = await request<{
-    provider: "cloudinary";
-    cloudName: string;
-    apiKey: string;
-    timestamp: string;
-    folder: string;
-    signature: string;
-    uploadUrl: string;
-  }>("/api/uploads/presign", {
-    method: "POST",
-    body: JSON.stringify({ filename: file.name, contentType: file.type }),
-  });
-
+  // Preferred path: server receives the file, applies the Sensational Media watermark,
+  // uploads to storage, and returns the final public URL.
+  const token = getAdminToken();
   const form = new FormData();
-  form.append("api_key", sig.apiKey);
-  form.append("timestamp", sig.timestamp);
-  form.append("folder", sig.folder);
-  form.append("signature", sig.signature);
   form.append("file", file);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 60_000);
+  try {
+    const res = await fetch(`${apiUrl()}/api/uploads/image`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: form,
+      signal: controller.signal,
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      data?: { url?: string };
+      error?: { message?: string };
+    };
+    if (res.ok && json.ok !== false && json.data?.url) return json.data.url;
 
-  const res = await fetch(sig.uploadUrl, { method: "POST", body: form });
-  const data = (await res.json().catch(() => ({}))) as {
-    secure_url?: string;
-    error?: { message?: string };
-  };
-  if (!res.ok || !data.secure_url) {
-    if (res.status === 401) {
-      throw new Error(
-        "Cloudinary rejected the signature. The CLOUDINARY_API_SECRET on the server does not match the API key — update it in Render and redeploy.",
-      );
+    // Fallback for older servers: direct signed upload (no server-side watermark).
+    const sig = await request<{
+      provider: "cloudinary";
+      cloudName: string;
+      apiKey: string;
+      timestamp: string;
+      folder: string;
+      signature: string;
+      uploadUrl: string;
+    }>("/api/uploads/presign", {
+      method: "POST",
+      body: JSON.stringify({ filename: file.name, contentType: file.type }),
+    });
+    const direct = new FormData();
+    direct.append("api_key", sig.apiKey);
+    direct.append("timestamp", sig.timestamp);
+    direct.append("folder", sig.folder);
+    direct.append("signature", sig.signature);
+    direct.append("file", file);
+    const up = await fetch(sig.uploadUrl, { method: "POST", body: direct });
+    const data = (await up.json().catch(() => ({}))) as { secure_url?: string; error?: { message?: string } };
+    if (!up.ok || !data.secure_url) {
+      const msg = json.error?.message || data.error?.message;
+      if (up.status === 401) {
+        throw new Error("Cloudinary rejected the signature. The CLOUDINARY_API_SECRET on the server does not match the API key — update it in Render and redeploy.");
+      }
+      throw new Error(msg || "Image upload failed");
     }
-    throw new Error(data.error?.message || "Image upload failed");
+    return data.secure_url;
+  } catch (err) {
+    throw friendlyApiError(err);
+  } finally {
+    clearTimeout(timeout);
   }
-  return data.secure_url;
 }

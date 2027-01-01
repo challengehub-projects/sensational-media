@@ -56,8 +56,8 @@ export function PushNotificationBox() {
   }, []);
 
   useEffect(() => {
-    void refresh();
     const onChange = () => void refresh();
+    queueMicrotask(() => void refresh());
     window.addEventListener(PUSH_SUBSCRIBED_EVENT, onChange);
     window.addEventListener(PUSH_UNSUBSCRIBED_EVENT, onChange);
     document.addEventListener("visibilitychange", onChange);

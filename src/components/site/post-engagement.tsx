@@ -436,8 +436,20 @@ function countComments(items: Comment[]): number {
   return total;
 }
 
-function normalizeComments(items: Comment[]): Comment[] {
-  return items.map((c) => ({ ...c, replies: c.replies ? normalizeComments(c.replies) : [] }));
+function byNewest(a: Comment, b: Comment) {
+  return +new Date(b.createdAt) - +new Date(a.createdAt);
+}
+
+function byOldest(a: Comment, b: Comment) {
+  return +new Date(a.createdAt) - +new Date(b.createdAt);
+}
+
+function normalizeComments(items: Comment[], depth = 0): Comment[] {
+  const sorted = items.slice().sort(depth === 0 ? byNewest : byOldest);
+  return sorted.map((c) => ({
+    ...c,
+    replies: c.replies ? normalizeComments(c.replies, depth + 1) : [],
+  }));
 }
 
 function addReply(items: Comment[], parentId: string, reply: Comment): Comment[] {
