@@ -112,7 +112,10 @@ export function Footer() {
           <Link href="/disclaimer" className="hover:text-[#C99700]">Disclaimer</Link>
         </nav>
         <p className="mt-3 text-xs text-zinc-400">
-          © {new Date().getFullYear()} DE SENSATIONAL MEDIA. Built by Great Ajoku + MSROC Team.
+          © {new Date().getFullYear()} DE SENSATIONAL MEDIA. All rights reserved. Built by DE SENSATIONAL MEDIA Tech Team.
+        </p>
+        <p className="mt-1 text-[10px] tracking-wide text-zinc-600">
+          Founded by Great Ajoku
         </p>
       </div>
     </footer>
