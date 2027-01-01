@@ -19,6 +19,14 @@ export function generateStaticParams() {
   return posts.map((p) => ({ slug: p.slug }));
 }
 
+function teaser(text: string, max = 160) {
+  const clean = (text || "").replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max - 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > 80 ? cut.slice(0, lastSpace) : cut).trim()}...`;
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const post = await getPostBySlug(slug);
@@ -28,13 +36,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // One absolute 1200x630 image for WhatsApp, Facebook, Instagram, X, LinkedIn, etc.
   // The OG route uses the post cover (or first content image) and keeps the branding.
   const image = `${siteUrl}/api/og?slug=${encodeURIComponent(post.slug)}`;
+  // Short teaser only (never the full writeup) so forwards make people curious to tap.
+  const description = teaser(post.excerpt || post.title, 160);
+  const socialTitle = post.title;
   return {
     title: post.title,
-    description: post.excerpt,
+    description,
     alternates: { canonical: url },
     openGraph: {
-      title: post.title,
-      description: post.excerpt,
+      title: socialTitle,
+      description,
       url,
       type: "article",
       siteName: "DE SENSATIONAL MEDIA",
@@ -55,13 +66,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     twitter: {
       card: "summary_large_image",
       site: "@desensationalmedia",
-      title: post.title,
-      description: post.excerpt,
+      title: socialTitle,
+      description,
       images: [{ url: image, alt: post.title }],
     },
   };
 }
-
 
 export default async function PostPage({ params }: Props) {
   const { slug } = await params;

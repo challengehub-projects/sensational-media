@@ -17,7 +17,9 @@
     "db:migrate:push": "node scripts/apply-web-push-migration.mjs",
     "push:keys": "web-push generate-vapid-keys",
     "db:seed": "tsx src/db/seed-posts.ts",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "images:watermark": "tsx scripts/watermark-existing-images.ts",
+    "images:watermark:dry": "tsx scripts/watermark-existing-images.ts --dry-run"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1019.0",
