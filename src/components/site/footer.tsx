@@ -115,7 +115,10 @@ export function Footer() {
           © {new Date().getFullYear()} DE SENSATIONAL MEDIA. All rights reserved. Built by DE SENSATIONAL MEDIA Tech Team.
         </p>
         <p className="mt-1 text-[10px] tracking-wide text-zinc-600">
-          Founded by Great Ajoku
+          Platform developer: Great Ajoku ·{" "}
+          <a href="tel:+2347078910740" className="hover:text-[#C99700]">
+            0707 891 0740
+          </a>
         </p>
       </div>
     </footer>

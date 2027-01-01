@@ -37,10 +37,10 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "/api/og",
+        url: "/icon.jpg",
         type: "image/jpeg",
-        width: 1200,
-        height: 630,
+        width: 1010,
+        height: 720,
         alt: "DE SENSATIONAL MEDIA",
       },
     ],
@@ -49,7 +49,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "DE SENSATIONAL MEDIA | News, Entertainment and Campus Reporting",
     description: siteLinks.site.description,
-    images: ["/api/og"],
+    images: ["/icon.jpg"],
   },
 };
 

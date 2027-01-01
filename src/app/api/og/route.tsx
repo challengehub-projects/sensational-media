@@ -72,13 +72,69 @@ function cardJsx(opts: {
   excerpt: string;
   counts: { views: string; likes: string; comments: string };
   showCounts?: boolean;
+  siteMode?: boolean;
 }) {
-  const { coverSrc, logoSrc, title, category, excerpt, counts, showCounts = true } = opts;
+  const { coverSrc, logoSrc, title, category, excerpt, counts, showCounts = true, siteMode = false } = opts;
   const cleanExcerpt = (excerpt || "").replace(/\s+/g, " ").trim();
   const shortExcerpt =
     cleanExcerpt.length > 110
       ? `${cleanExcerpt.slice(0, 109).replace(/\s+\S*$/, "")}...`
       : cleanExcerpt;
+
+  // Site/homepage card: clean brand card featuring the platform icon only.
+  // No story photo, no watermark bar, no duplicate logo background.
+  if (siteMode) {
+    return (
+      <div
+        style={{
+          height: "100%",
+          width: "100%",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          background: "linear-gradient(135deg, #0B0B0B 0%, #24090C 55%, #2A1E00 100%)",
+          color: "white",
+          fontFamily: "Arial, sans-serif",
+          position: "relative",
+          overflow: "hidden",
+        }}
+      >
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            background:
+              "linear-gradient(135deg, rgba(225,29,42,0.25), rgba(201,151,0,0.16) 60%, rgba(0,0,0,0) 100%)",
+          }}
+        />
+        <div style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "center", gap: 20 }}>
+          {logoSrc ? (
+            // eslint-disable-next-line @next/next/no-img-element -- next/og ImageResponse requires a plain img element.
+            <img
+              src={logoSrc}
+              alt="DE SENSATIONAL MEDIA"
+              width={230}
+              height={230}
+              style={{
+                width: 230,
+                height: 230,
+                borderRadius: 36,
+                objectFit: "cover",
+                border: "4px solid #C99700",
+                background: "#111",
+              }}
+            />
+          ) : null}
+          <div style={{ fontSize: 52, fontWeight: 900, letterSpacing: -1, color: "#FFFFFF" }}>
+            DE SENSATIONAL MEDIA
+          </div>
+          <div style={{ fontSize: 24, fontWeight: 600, color: "#F3D58A" }}>{siteLinks.site.tagline}</div>
+          <div style={{ fontSize: 18, color: "#D4D4D4" }}>{siteLinks.site.domain}</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -207,11 +263,10 @@ function cardJsx(opts: {
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const slug = searchParams.get("slug") || "";
-  const [post, logoSrc] = await Promise.all([getPostBySlug(slug), logoDataUrl()]);
-  const postCover = await firstUsableImage(post);
-  // Site/homepage card uses the publication's own logo as the full-bleed background,
-  // never a random story image.
-  const coverSrc = postCover ?? (!post ? logoSrc : null);
+  // Empty slug must NOT hit /api/posts/ (that returns the post list, which used to
+  // make the site card render a random story image with a watermark bar).
+  const [post, logoSrc] = await Promise.all([slug ? getPostBySlug(slug) : Promise.resolve(undefined), logoDataUrl()]);
+  const coverSrc = await firstUsableImage(post);
 
   const title = post?.title || "DE SENSATIONAL MEDIA";
   const category = post ? (CATEGORY_LABELS[post.category as Category] || "News") : "Latest Stories";
@@ -222,7 +277,7 @@ export async function GET(request: Request) {
 
   try {
     const png = new ImageResponse(
-      cardJsx({ coverSrc, logoSrc, title, category, excerpt, counts, showCounts: Boolean(post) }),
+      cardJsx({ coverSrc, logoSrc, title, category, excerpt, counts, showCounts: Boolean(post), siteMode: !post }),
       { width: 1200, height: 630 },
     );
     const jpg = await sharp(Buffer.from(await png.arrayBuffer()))
@@ -240,7 +295,7 @@ export async function GET(request: Request) {
     console.error("OG image render failed, using branded logo fallback:", err);
     try {
       const png = new ImageResponse(
-        cardJsx({ coverSrc: null, logoSrc, title: "DE SENSATIONAL MEDIA", category: "Latest Stories", excerpt: siteLinks.site.tagline, counts, showCounts: false }),
+        cardJsx({ coverSrc: null, logoSrc, title: "DE SENSATIONAL MEDIA", category: "Latest Stories", excerpt: siteLinks.site.tagline, counts, showCounts: false, siteMode: !post }),
         { width: 1200, height: 630 },
       );
       const jpg = await sharp(Buffer.from(await png.arrayBuffer()))
