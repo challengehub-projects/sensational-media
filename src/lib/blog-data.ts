@@ -116,9 +116,17 @@ export async function getPostsByCategory(category: string): Promise<Post[]> {
 }
 
 export async function getPostBySlug(slug: string): Promise<Post | undefined> {
-  const data = await api<ApiRow>(`/api/posts/${encodeURIComponent(slug)}`);
-  if (!data) return getLocalPost(slug);
-  return toPost(data);
+  // No fetch cache: a newly published post gets fresh metadata/counts immediately.
+  try {
+    const res = await fetchServerApi(`/api/posts/${encodeURIComponent(slug)}`, { cache: "no-store" }, 1_500);
+    if (res.ok) {
+      const json = (await res.json()) as { ok?: boolean; data?: ApiRow };
+      if (json.ok && json.data) return toPost(json.data);
+    }
+  } catch {
+    // Local demo content keeps the site alive if the API is still booting.
+  }
+  return getLocalPost(slug);
 }
 
 export async function getRelatedPosts(post: Post, limit = 3): Promise<Post[]> {

@@ -6,18 +6,15 @@ import { ShareBar } from "@/components/site/share-bar";
 import { LiveViews } from "@/components/site/live-views";
 import { PostEngagement } from "@/components/site/post-engagement";
 import { PostCard } from "@/components/site/post-card";
-import { posts } from "@/data/posts";
 import { getPostBySlug, getRelatedPosts } from "@/lib/blog-data";
 import { CATEGORY_LABELS, categoryHref, formatDate } from "@/lib/utils";
+import { buildOgImage } from "@/lib/og-image";
 import { siteLinks } from "@/lib/site-links";
 
 type Props = { params: Promise<{ slug: string }> };
 
-export const revalidate = 30;
-
-export function generateStaticParams() {
-  return posts.map((p) => ({ slug: p.slug }));
-}
+// Fresh metadata + counts the moment a new post is published (no ISR/metadata staleness).
+export const dynamic = "force-dynamic";
 
 function teaser(text: string, max = 160) {
   const clean = (text || "").replace(/\s+/g, " ").trim();
@@ -33,9 +30,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!post) return { title: "Post not found" };
   const siteUrl = siteLinks.site.url.replace(/\/$/, "");
   const url = `${siteUrl}/post/${post.slug}`;
-  // One absolute 1200x630 image for WhatsApp, Facebook, Instagram, X, LinkedIn, etc.
-  // The OG route uses the post cover (or first content image) and keeps the branding.
-  const image = `${siteUrl}/api/og?slug=${encodeURIComponent(post.slug)}`;
+  // WhatsApp-safe absolute 1200x630 JPG with the watermark/bottom bar baked into the pixels.
+  const og = buildOgImage(post);
   // Short teaser only (never the full writeup) so forwards make people curious to tap.
   const description = teaser(post.excerpt || post.title, 160);
   const socialTitle = post.title;
@@ -54,11 +50,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       authors: [post.author],
       images: [
         {
-          url: image,
-          secureUrl: image,
-          type: "image/png",
-          width: 1200,
-          height: 630,
+          url: og.url,
+          secureUrl: og.url,
+          type: og.type,
+          width: og.width,
+          height: og.height,
           alt: post.title,
         },
       ],
@@ -68,7 +64,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       site: "@desensationalmedia",
       title: socialTitle,
       description,
-      images: [{ url: image, alt: post.title }],
+      images: [{ url: og.url, alt: post.title }],
     },
   };
 }
