@@ -38,9 +38,9 @@ export const siteLinks = {
     name: "DE SENSATIONAL MEDIA",
     url: siteUrl,
     domain: siteDomain,
-    tagline: "Hot Gist. Fresh As E Drop.",
+    tagline: "Credible News. Fresh Perspectives.",
     description:
-      "DE SENSATIONAL MEDIA is your fast, mobile-friendly home for hot gist, entertainment, news, sports, academics, and finance.",
+      "DE SENSATIONAL MEDIA is an independent digital publication covering news, entertainment, sports, campus life, academics, and finance in Nigeria and beyond.",
   },
   groups: {
     whatsapp: {

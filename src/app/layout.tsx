@@ -22,24 +22,32 @@ const siteUrl = siteLinks.site.url;
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "DE SENSATIONAL MEDIA | Hot Gist. Fresh As E Drop.",
+    default: "DE SENSATIONAL MEDIA | News, Entertainment and Campus Reporting",
     template: "%s | DE SENSATIONAL MEDIA",
   },
   description: siteLinks.site.description,
   // app/icon.jpg and app/apple-icon.jpg are detected automatically by Next.js.
   // Declaring them here as well caused duplicate preload warnings.
   openGraph: {
-    title: "DE SENSATIONAL MEDIA | Hot Gist. Fresh As E Drop.",
+    title: "DE SENSATIONAL MEDIA | News, Entertainment and Campus Reporting",
     description: siteLinks.site.description,
     url: siteUrl,
     siteName: "DE SENSATIONAL MEDIA",
     locale: "en_NG",
     type: "website",
-    images: [{ url: "/api/og", width: 1200, height: 630, alt: "DE SENSATIONAL MEDIA" }],
+    images: [
+      {
+        url: "/api/og",
+        type: "image/jpeg",
+        width: 1200,
+        height: 630,
+        alt: "DE SENSATIONAL MEDIA",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "DE SENSATIONAL MEDIA | Hot Gist. Fresh As E Drop.",
+    title: "DE SENSATIONAL MEDIA | News, Entertainment and Campus Reporting",
     description: siteLinks.site.description,
     images: ["/api/og"],
   },

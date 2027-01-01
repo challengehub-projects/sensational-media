@@ -37,14 +37,14 @@ export default async function CategoryPage({ params }: Props) {
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E11D2A]">Category</p>
         <h1 className="mt-2 text-4xl font-black tracking-tight text-zinc-950 sm:text-5xl">{label}</h1>
         <p className="mt-3 max-w-2xl text-sm leading-7 text-zinc-600 sm:text-base">
-          {CATEGORY_COPY[category] ?? `Fresh ${label.toLowerCase()} stories, updates, and hot gist from DE SENSATIONAL MEDIA.`}
+          {CATEGORY_COPY[category] ?? `Fresh ${label.toLowerCase()} stories and updates from DE SENSATIONAL MEDIA.`}
         </p>
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 ring-1 ring-black/5">
             Fresh updates
           </span>
           <span className="inline-flex items-center rounded-full bg-[#FFF8E7] px-3 py-1.5 text-xs font-semibold text-[#A86F00] ring-1 ring-[#F3D58A]/60">
-            Hot picks
+            Featured
           </span>
           <Link href="/" className="text-sm font-semibold text-[#C99700] hover:text-[#A86F00]">
             Back to home →
@@ -85,7 +85,7 @@ export default async function CategoryPage({ params }: Props) {
               <div className="relative flex h-full flex-col justify-end">
                 <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#F3D58A]">DE SENSATIONAL MEDIA</p>
                 <p className="mt-3 max-w-xs text-2xl font-black leading-tight">
-                  Hot Gist. <span className="text-[#FCA5A5]">Fresh As E Drop.</span>
+                  Credible News. <span className="text-[#FCA5A5]">Fresh Perspectives.</span>
                 </p>
                 <p className="mt-3 text-sm text-zinc-300">Your next {label.toLowerCase()} update could be the next big story.</p>
               </div>

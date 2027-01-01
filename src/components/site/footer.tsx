@@ -93,7 +93,7 @@ export function Footer() {
         <div>
           <h3 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">Join the community</h3>
           <p className="mt-4 text-sm leading-6 text-zinc-300">
-            Get hot gist straight in our groups. No noise, just the stories everyone is talking about.
+            Follow our channels for breaking updates and thoughtful reporting from across the campus and beyond.
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
             <a href={siteLinks.groups.whatsapp.href} target="_blank" rel="noreferrer" className="inline-flex rounded-full bg-[#16A34A] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#12813B]">WhatsApp Channel</a>

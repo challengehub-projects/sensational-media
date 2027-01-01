@@ -78,7 +78,7 @@ export function TrustPage({ eyebrow, title, lead, currentPath, lastUpdated, chil
           <div className="mt-5 rounded-2xl border border-[#C99700]/15 bg-white px-4 py-4">
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-zinc-500">DE SENSATIONAL MEDIA</p>
             <p className="mt-2 text-sm leading-6 text-zinc-700">
-              Hot Gist. Fresh As E Drop. For FUTO and beyond.
+              Independent reporting from Nigeria and beyond.
             </p>
           </div>
         </aside>

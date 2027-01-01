@@ -71,8 +71,9 @@ function cardJsx(opts: {
   category: string;
   excerpt: string;
   counts: { views: string; likes: string; comments: string };
+  showCounts?: boolean;
 }) {
-  const { coverSrc, logoSrc, title, category, excerpt, counts } = opts;
+  const { coverSrc, logoSrc, title, category, excerpt, counts, showCounts = true } = opts;
   const cleanExcerpt = (excerpt || "").replace(/\s+/g, " ").trim();
   const shortExcerpt =
     cleanExcerpt.length > 110
@@ -188,13 +189,15 @@ function cardJsx(opts: {
               <span style={{ fontSize: 12, color: "#D4D4D4", marginTop: 2 }}>{siteLinks.site.domain}</span>
             </div>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 18, fontSize: 15, fontWeight: 800, color: "#FFFFFF" }}>
-            <span>{counts.views} views</span>
-            <span style={{ color: "#C99700" }}>•</span>
-            <span>{counts.likes} likes</span>
-            <span style={{ color: "#C99700" }}>•</span>
-            <span>{counts.comments} comments</span>
-          </div>
+          {showCounts ? (
+            <div style={{ display: "flex", alignItems: "center", gap: 18, fontSize: 15, fontWeight: 800, color: "#FFFFFF" }}>
+              <span>{counts.views} views</span>
+              <span style={{ color: "#C99700" }}>•</span>
+              <span>{counts.likes} likes</span>
+              <span style={{ color: "#C99700" }}>•</span>
+              <span>{counts.comments} comments</span>
+            </div>
+          ) : null}
         </div>
       </div>
     </div>
@@ -205,18 +208,21 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const slug = searchParams.get("slug") || "";
   const [post, logoSrc] = await Promise.all([getPostBySlug(slug), logoDataUrl()]);
-  const coverSrc = await firstUsableImage(post);
+  const postCover = await firstUsableImage(post);
+  // Site/homepage card uses the publication's own logo as the full-bleed background,
+  // never a random story image.
+  const coverSrc = postCover ?? (!post ? logoSrc : null);
 
   const title = post?.title || "DE SENSATIONAL MEDIA";
-  const category = post ? (CATEGORY_LABELS[post.category as Category] || "Hot Gist") : "Hot Gist. Fresh As E Drop.";
-  const excerpt = post?.excerpt || "Hot campus gist, entertainment, news, sports, academics and finance.";
+  const category = post ? (CATEGORY_LABELS[post.category as Category] || "News") : "Latest Stories";
+  const excerpt = post?.excerpt || "Independent reporting on news, entertainment, sports, academics, and finance.";
   const counts = post
     ? engagementCounts(post)
     : { views: "0", likes: "0", comments: "0" };
 
   try {
     const png = new ImageResponse(
-      cardJsx({ coverSrc, logoSrc, title, category, excerpt, counts }),
+      cardJsx({ coverSrc, logoSrc, title, category, excerpt, counts, showCounts: Boolean(post) }),
       { width: 1200, height: 630 },
     );
     const jpg = await sharp(Buffer.from(await png.arrayBuffer()))
@@ -234,7 +240,7 @@ export async function GET(request: Request) {
     console.error("OG image render failed, using branded logo fallback:", err);
     try {
       const png = new ImageResponse(
-        cardJsx({ coverSrc: null, logoSrc, title: "DE SENSATIONAL MEDIA", category: "Hot Gist", excerpt: siteLinks.site.tagline, counts }),
+        cardJsx({ coverSrc: null, logoSrc, title: "DE SENSATIONAL MEDIA", category: "Latest Stories", excerpt: siteLinks.site.tagline, counts, showCounts: false }),
         { width: 1200, height: 630 },
       );
       const jpg = await sharp(Buffer.from(await png.arrayBuffer()))
