@@ -150,7 +150,14 @@ export async function GET(request: Request) {
             {title}
           </div>
           <div style={{ fontSize: 24, lineHeight: 1.4, color: "#F3F4F6", maxWidth: 980, textShadow: "0 2px 10px rgba(0,0,0,0.45)" }}>
-            {excerpt.length > 130 ? excerpt.slice(0, 127) + "..." : excerpt}
+            {(() => {
+              const clean = (excerpt || "").replace(/\s+/g, " ").trim();
+              const max = 110;
+              if (clean.length <= max) return clean;
+              const cut = clean.slice(0, max - 1);
+              const space = cut.lastIndexOf(" ");
+              return `${(space > 60 ? cut.slice(0, space) : cut).trim()}...`;
+            })()}
           </div>
 
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: 8 }}>
