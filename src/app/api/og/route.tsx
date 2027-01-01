@@ -38,7 +38,7 @@ function asJpg(url: string) {
 async function imageAsDataUrl(url: string) {
   try {
     const res = await fetch(asJpg(url), {
-      cache: "force-cache",
+      cache: "no-store",
       headers: { Accept: "image/jpeg,image/png;q=0.8,*/*;q=0.5" },
       signal: AbortSignal.timeout(8000),
     });

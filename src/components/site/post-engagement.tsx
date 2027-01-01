@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import type { Comment, CommentMode } from "@/lib/types";
 import { engagementApi, getDeviceId } from "@/lib/engagement-api";
 import { friendlyApiError } from "@/lib/api-errors";
@@ -10,6 +10,8 @@ import { setViewCount } from "@/lib/engagement-store";
 import { formatCount, formatDate } from "@/lib/utils";
 import { avatarTone, saveGuestName, useGuestName } from "@/lib/guest-identity";
 import { useRealtime } from "@/lib/realtime";
+import { postUrl, shareText } from "@/lib/share-links";
+import { ShareSheet } from "@/components/site/share-sheet";
 
 type Props = {
   slug: string;
@@ -509,7 +511,12 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   const [commentBusyId, setCommentBusyId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; authorName: string } | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const canNativeShare = useSyncExternalStore(
+    () => () => {},
+    () => typeof navigator !== "undefined" && typeof navigator.share === "function",
+    () => false,
+  );
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Keep the composer at a normal single-line height, growing only if needed.
@@ -534,10 +541,8 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   const activeReplyParent = replyPath[replyPath.length - 1] ?? null;
   const nameTone = avatarTone(name || "Guest");
 
-  const url = useMemo(() => {
-    if (typeof window === "undefined") return `/post/${slug}`;
-    return `${window.location.origin}/post/${slug}`;
-  }, [slug]);
+  const url = useMemo(() => postUrl(slug), [slug]);
+  const text = useMemo(() => shareText(title, url), [title, url]);
 
   const loadComments = useCallback(async (silent = true, withSkeleton = false) => {
     if (!deviceId) return;
@@ -645,22 +650,18 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   }
 
   async function handleShare() {
-    const shareData = { title, text: `Check this gist on DE SENSATIONAL MEDIA: ${title}`, url };
-    try {
-      if (navigator.share) {
-        await navigator.share(shareData);
+    // Native share sheet first when available; its text already carries the exact post URL.
+    if (canNativeShare) {
+      try {
+        await navigator.share({ title, text });
         return;
+      } catch (err) {
+        // User cancelled the native sheet - do not force the custom modal on them.
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        // Unsupported/blocked native share - fall back to the custom modal.
       }
-    } catch {
-      // fall through to copy
     }
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // ignore
-    }
+    setShareOpen(true);
   }
 
   function openComments() {
@@ -847,8 +848,24 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
           className="inline-flex items-center gap-2 rounded-full bg-zinc-50 px-3 py-2 text-sm font-semibold text-zinc-800 transition hover:bg-[#0B0B0B] hover:text-white"
         >
           <IconShare />
-          <span>{copied ? "Copied!" : "Share"}</span>
+          <span>Share</span>
         </button>
+
+        {canNativeShare ? (
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            aria-label="More share options"
+            title="More share options"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-zinc-50 text-zinc-700 transition hover:bg-[#0B0B0B] hover:text-white"
+          >
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden="true">
+              <circle cx="5" cy="12" r="1.8" />
+              <circle cx="12" cy="12" r="1.8" />
+              <circle cx="19" cy="12" r="1.8" />
+            </svg>
+          </button>
+        ) : null}
 
         <div className="ml-auto inline-flex items-center gap-1.5 text-sm text-zinc-500">
           <IconEye />
@@ -1184,6 +1201,13 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
           </div>
         </div>
       )}
+
+      <ShareSheet
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        title={title}
+        url={url}
+      />
 
       {deleteTarget && (
         <div

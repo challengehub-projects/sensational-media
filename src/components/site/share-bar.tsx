@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { siteLinks } from "@/lib/site-links";
+import { postUrl, shareLinks } from "@/lib/share-links";
 
 function IconWhatsApp() {
   return (
@@ -27,6 +27,14 @@ function IconX() {
   );
 }
 
+function IconTelegram() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true">
+      <path d="M21.94 3.4a1.2 1.2 0 0 0-1.27-.18L2.64 10.43c-.86.35-.82 1.61.06 1.9l4.62 1.52 1.79 5.42c.24.72 1.16.91 1.68.34l2.48-2.7 4.55 3.35c.68.5 1.64.15 1.8-.66l2.64-13.27a1.2 1.2 0 0 0-.32-1.03ZM9.4 14.2l9.16-6.15-7.5 7.12-.3 3.18-1.36-4.15Z" />
+    </svg>
+  );
+}
+
 function IconLink({ copied }: { copied: boolean }) {
   if (copied) {
     return (
@@ -45,17 +53,12 @@ function IconLink({ copied }: { copied: boolean }) {
 
 export function ShareBar({ title, slug }: { title: string; slug: string }) {
   const [copied, setCopied] = useState(false);
-  const siteUrl = siteLinks.site.url.replace(/\/$/, "");
-  const url = `${siteUrl}/post/${slug}`;
-
-  const text = `Check this gist on DE SENSATIONAL MEDIA - ${title} ${url}`;
-  const whatsappHref = `https://wa.me/?text=${encodeURIComponent(text)}`;
-  const xHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`;
-  const fbHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
+  const url = postUrl(slug);
+  const links = shareLinks(title, url);
 
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(links.text);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
@@ -70,7 +73,7 @@ export function ShareBar({ title, slug }: { title: string; slug: string }) {
     <div className="flex flex-wrap items-center gap-2">
       <span className="mr-1 text-sm font-semibold text-zinc-700">Share this gist:</span>
       <a
-        href={whatsappHref}
+        href={links.whatsapp}
         target="_blank"
         rel="noreferrer"
         title="Share on WhatsApp"
@@ -80,7 +83,7 @@ export function ShareBar({ title, slug }: { title: string; slug: string }) {
         <IconWhatsApp />
       </a>
       <a
-        href={fbHref}
+        href={links.facebook}
         target="_blank"
         rel="noreferrer"
         title="Share on Facebook"
@@ -90,7 +93,7 @@ export function ShareBar({ title, slug }: { title: string; slug: string }) {
         <IconFacebook />
       </a>
       <a
-        href={xHref}
+        href={links.x}
         target="_blank"
         rel="noreferrer"
         title="Share on X"
@@ -98,6 +101,16 @@ export function ShareBar({ title, slug }: { title: string; slug: string }) {
         className={`${base} bg-[#0B0B0B] ring-[#0B0B0B] hover:bg-zinc-700`}
       >
         <IconX />
+      </a>
+      <a
+        href={links.telegram}
+        target="_blank"
+        rel="noreferrer"
+        title="Share on Telegram"
+        aria-label="Share on Telegram"
+        className={`${base} bg-[#229ED9] ring-[#229ED9] hover:bg-[#1A86BA]`}
+      >
+        <IconTelegram />
       </a>
       <button
         type="button"

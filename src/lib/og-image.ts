@@ -66,12 +66,14 @@ export function cloudinaryOgImageUrl(coverUrl: string, post: Pick<Post, "views" 
   const domain = encodeURIComponent(siteLinks.site.domain);
   const stats = encodeURIComponent(`${counts.views} views  •  ${counts.likes} likes  •  ${counts.comments} comments`);
 
+  // Full-width dark bottom bar + gold accent line, baked after the 1200x630 crop so
+  // it can never be cropped away (unlike the original tall-image corner watermark).
   const layers = [
-    // Brand name + domain, bottom-left dark badge
-    `l_text:Arial_28_bold:${brand},co_rgb:C99700,b_rgb:0B0B0B,g_south_west,x_30,y_36`,
-    `l_text:Arial_18:${domain},co_rgb:F3D58A,b_rgb:0B0B0B,g_south_west,x_30,y_8`,
-    // Rounded views / likes / comments, bottom-right dark badge
-    `l_text:Arial_24_bold:${stats},co_white,b_rgb:0B0B0B,g_south_east,x_30,y_30`,
+    "l_text:Arial_1:x,co_rgb:0B0B0B,b_rgb:0B0B0B/c_scale,w_1200,h_96/fl_layer_apply,g_south",
+    "l_text:Arial_1:x,co_rgb:C99700,b_rgb:C99700/c_scale,w_1200,h_4/fl_layer_apply,g_south,y_96",
+    `l_text:Arial_28_bold:${brand},co_rgb:C99700,g_south_west,x_32,y_40`,
+    `l_text:Arial_17:${domain},co_rgb:F3D58A,g_south_west,x_32,y_10`,
+    `l_text:Arial_24_bold:${stats},co_white,g_south_east,x_32,y_34`,
   ].join("/");
 
   return `${prefix}/image/upload/w_1200,h_630,c_fill,f_jpg,q_80/${layers}/${publicPath}`;
@@ -87,11 +89,18 @@ export function cloudinaryOgImageUrl(coverUrl: string, post: Pick<Post, "views" 
  */
 export function buildOgImage(post: Pick<Post, "slug" | "coverImage" | "gallery" | "body" | "views" | "likes" | "commentCount" | "comments">) {
   const siteUrl = siteLinks.site.url.replace(/\/$/, "");
+  const logoUrl = `${siteUrl}/icon.jpg`;
   const fallbackUrl = `${siteUrl}/api/og?slug=${encodeURIComponent(post.slug)}`;
   const provider = (process.env.NEXT_PUBLIC_OG_IMAGE_PROVIDER || "cloudinary").toLowerCase();
+  const images = postImageUrls(post);
+
+  if (!images.length) {
+    // No picture at all: serve the site logo so the preview is never blank.
+    return { url: logoUrl, type: "image/jpeg" as const, width: 1010, height: 720 };
+  }
 
   if (provider !== "r2") {
-    for (const url of postImageUrls(post)) {
+    for (const url of images) {
       const cloudinary = cloudinaryOgImageUrl(url, post);
       if (cloudinary) {
         return { url: cloudinary, type: "image/jpeg" as const, width: 1200, height: 630 };
@@ -99,5 +108,8 @@ export function buildOgImage(post: Pick<Post, "slug" | "coverImage" | "gallery" 
     }
   }
 
+  // Picture exists but cannot use Cloudinary transformations (e.g. R2 provider):
+  // /api/og renders a branded 1200x630 JPEG with the site logo and falls back to the
+  // raw logo file if rendering or the source picture fails.
   return { url: fallbackUrl, type: "image/jpeg" as const, width: 1200, height: 630 };
 }
