@@ -31,6 +31,7 @@ export type AdminPost = {
 };
 
 export type PostPayload = {
+  slug?: string;
   title: string;
   excerpt: string;
   body: string[];

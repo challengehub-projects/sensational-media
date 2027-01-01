@@ -29,6 +29,7 @@ const DEFAULT_COVER =
 type PendingImage = { file: File; preview: string };
 
 type FormState = {
+  slug: string;
   title: string;
   category: string;
   story: string;
@@ -45,6 +46,7 @@ type FormState = {
 };
 
 const EMPTY_FORM: FormState = {
+  slug: "",
   title: "",
   category: "entertainment",
   story: "",
@@ -190,6 +192,19 @@ function buildPayload(form: FormState, status: FormState["status"]): PostPayload
 function excerptFromStory(story: string, title: string) {
   const first = story.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean)[0] || title.trim();
   return first.length > 200 ? `${first.slice(0, 197).trimEnd()}...` : first;
+}
+
+function slugify(text: string) {
+  return (text || "")
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s-]/g, " ")
+    .trim()
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .slice(0, 160)
+    .replace(/-$/, "");
 }
 
 function deviceLabel(ua: string | null) {
@@ -502,6 +517,10 @@ export function AdminDashboard() {
     setNotice("");
     try {
       const payload = buildPayload(form, status);
+      const desiredSlug = slugify(form.slug) || slugify(form.title);
+      if (editingId && desiredSlug && desiredSlug !== editingSlug) {
+        payload.slug = desiredSlug;
+      }
       const saved = editingId
         ? await adminApi.updatePost(editingId, payload)
         : await adminApi.createPost(payload);
@@ -541,6 +560,7 @@ export function AdminDashboard() {
     clearPendingImages();
     setPendingDeletes([]);
     setForm({
+      slug: post.slug,
       title: post.title,
       category: post.category,
       story: post.body.join("\n\n"),
@@ -673,6 +693,7 @@ export function AdminDashboard() {
   }
 
   const editingSlug = editingId ? posts.find((p) => p.id === editingId)?.slug : undefined;
+  const effectiveSlug = slugify(form.slug) || slugify(form.title) || "…";
   const effectivePushTitle = form.pushTitle.trim() || form.title.trim() || "Post headline";
   const effectivePushBody =
     form.pushBody.trim() || excerptFromStory(form.story, form.title) || "Fresh gist just dropped.";
@@ -900,6 +921,36 @@ export function AdminDashboard() {
                   }}
                 />
               </label>
+
+              <div className="rounded-2xl border border-black/10 bg-zinc-50/80 p-4">
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-zinc-800">Post link / slug</span>
+                  <button
+                    type="button"
+                    className="text-xs font-semibold text-[#E11D2A] hover:underline"
+                    onClick={() => setForm((f) => ({ ...f, slug: slugify(f.title) }))}
+                  >
+                    Reset from headline
+                  </button>
+                </div>
+                <div className="flex items-center overflow-hidden rounded-xl border border-black/10 bg-white focus-within:border-[#C99700]">
+                  <span className="shrink-0 border-r border-black/10 bg-zinc-50 px-3 py-3 text-xs font-semibold text-zinc-500">
+                    /post/
+                  </span>
+                  <input
+                    className="w-full px-3 py-3 text-sm text-zinc-900 outline-none"
+                    placeholder={slugify(form.title) || "auto-generated-from-headline"}
+                    value={form.slug}
+                    onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value }))}
+                    maxLength={160}
+                  />
+                </div>
+                <p className="mt-1.5 text-xs leading-5 text-zinc-500">
+                  {editingId
+                    ? "Changing this changes the live post URL — old shared links and WhatsApp previews will no longer point here."
+                    : "Leave blank to generate automatically from the headline."}
+                </p>
+              </div>
 
               <div>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
@@ -1167,8 +1218,7 @@ export function AdminDashboard() {
                     />
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
                       <span>
-                        Link: {editingSlug ? `/post/${editingSlug}` : "/post/…"} · uses cover image. Sends only when
-                        published.
+                        Link: /post/{effectiveSlug} · uses cover image. Sends only when published.
                       </span>
                       <button
                         type="button"
