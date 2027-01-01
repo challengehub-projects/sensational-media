@@ -26,6 +26,9 @@ export const metadata: Metadata = {
     template: "%s | DE SENSATIONAL MEDIA",
   },
   description: siteLinks.site.description,
+  verification: {
+    google: "FV2fky_pLLCyegbl9wjXOFYQlEZsu3XKmAQtkEWes3M",
+  },
   // app/icon.jpg and app/apple-icon.jpg are detected automatically by Next.js.
   // Declaring them here as well caused duplicate preload warnings.
   openGraph: {
