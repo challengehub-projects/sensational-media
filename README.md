@@ -4,7 +4,7 @@ FUTO Gist, As E Hot.
 
 This repo contains:
 - `frontend/` - Next.js website (public-facing, frontend-only)
-- `server/` - Express + TypeScript API (Neon Postgres pooler, Drizzle ORM, Cloudflare R2 uploads, Firebase push notifications, Resend newsletter)
+- `server/` - Express + TypeScript API (Neon Postgres pooler, Drizzle ORM, Cloudinary/R2 uploads, Firebase push notifications)
 
 ## Frontend
 ```bash

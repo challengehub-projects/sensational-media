@@ -57,10 +57,13 @@ export const createPost = asyncHandler(async (req, res) => {
       readTimeMin: z.number().int().positive().default(2),
       author: z.string().min(1).max(120).default("MSROC Team"),
       publishedAt: z.coerce.date().nullable().optional(),
+      sendPush: z.boolean().optional(),
+      pushTitle: z.string().max(200).optional(),
+      pushBody: z.string().max(1000).optional(),
     })
     .parse(req.body);
 
-  const created = await postService.createPost(body as any);
+  const created = await postService.createPost({ ...body, sentBy: req.user?.email } as any);
   ok(res, created, 201);
 });
 
@@ -82,10 +85,13 @@ export const updatePost = asyncHandler(async (req, res) => {
       readTimeMin: z.number().int().positive().optional(),
       author: z.string().min(1).max(120).optional(),
       publishedAt: z.coerce.date().nullable().optional(),
+      sendPush: z.boolean().optional(),
+      pushTitle: z.string().max(200).optional(),
+      pushBody: z.string().max(1000).optional(),
     })
     .parse(req.body);
 
-  const updated = await postService.updatePost(id, body as any);
+  const updated = await postService.updatePost(id, { ...body, sentBy: req.user?.email } as any);
   ok(res, updated);
 });
 

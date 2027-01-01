@@ -7,6 +7,7 @@
 
 const env = process.env;
 
+const DEFAULT_SITE_URL = "https://sensationalmedia.com.ng";
 const WHATSAPP_CHANNEL_URL = "https://whatsapp.com/channel/0029VaBIAGoI1rcp3klZOb30";
 const FACEBOOK_GROUP_URL = "https://www.facebook.com/share/g/1FDQsyd7Hd/?mibextid=wwXIfr";
 
@@ -16,11 +17,27 @@ function liveUrl(value: string | undefined, fallback: string) {
   return url;
 }
 
+function normalizeSiteUrl(value: string | undefined) {
+  const candidate = (value || DEFAULT_SITE_URL).trim();
+  try {
+    const url = new URL(/^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`);
+    url.pathname = "";
+    url.search = "";
+    url.hash = "";
+    return url.toString().replace(/\/$/, "");
+  } catch {
+    return DEFAULT_SITE_URL;
+  }
+}
+
+const siteUrl = normalizeSiteUrl(env.NEXT_PUBLIC_SITE_URL);
+const siteDomain = new URL(siteUrl).host;
+
 export const siteLinks = {
   site: {
     name: "DE SENSATIONAL MEDIA",
-    url: env.NEXT_PUBLIC_SITE_URL || "https://sensational-media-23om.vercel.app",
-    domain: "sensational-media-23om.vercel.app",
+    url: siteUrl,
+    domain: siteDomain,
     tagline: "Hot Gist. Fresh As E Drop.",
     description:
       "DE SENSATIONAL MEDIA is your fast, mobile-friendly home for hot gist, entertainment, news, sports, academics, and finance.",

@@ -8,6 +8,7 @@ const envSchema = z.object({
 
   // Neon (use pooled connection string)
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(20),
 
   // Cloudflare R2 (S3-compatible) - primary target
   R2_ACCOUNT_ID: z.string().optional().default(""),
@@ -30,8 +31,14 @@ const envSchema = z.object({
   FIREBASE_SERVICE_ACCOUNT_JSON: z.string().optional(),
   FIREBASE_PROJECT_ID: z.string().optional(),
 
+  // Native Web Push (VAPID)
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().optional(),
+
   JWT_SECRET: z.string().min(16).default("change-me-to-a-long-random-secret"),
   WHATSAPP_CHANNEL_URL: z.string().default("https://chat.whatsapp.com/REPLACE"),
+  PUBLIC_SITE_URL: z.string().default("https://sensationalmedia.com.ng"),
 });
 
 export type Env = z.infer<typeof envSchema>;

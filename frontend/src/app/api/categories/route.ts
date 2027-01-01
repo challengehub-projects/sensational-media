@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-
-const API_URL = (process.env.NEXT_PUBLIC_API_URL || "https://dsm-server-gu92.onrender.com").replace(/\/$/, "");
+import { fetchServerApi } from "@/lib/server-api";
 
 const FALLBACK = [
   { slug: "entertainment", label: "Entertainment" },
@@ -12,7 +11,7 @@ const FALLBACK = [
 
 export async function GET() {
   try {
-    const res = await fetch(`${API_URL}/api/categories`, { next: { revalidate: 300, tags: ["categories"] } });
+    const res = await fetchServerApi("/api/categories", { next: { revalidate: 300, tags: ["categories"] } }, 2_000);
     if (!res.ok) throw new Error("bad");
     const json = (await res.json()) as { ok?: boolean; data?: { items?: Array<{ slug: string; label: string; sortOrder?: number }> } };
     const items = (json.data?.items ?? [])

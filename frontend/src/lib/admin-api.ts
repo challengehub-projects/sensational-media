@@ -1,6 +1,5 @@
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "https://dsm-server-gu92.onrender.com"
-).replace(/\/$/, "");
+import { apiUrl } from "@/lib/api-url";
+import { friendlyApiError } from "@/lib/api-errors";
 const TOKEN_KEY = "dsm_admin_token";
 
 export type AdminPost = {
@@ -39,6 +38,41 @@ export type PostPayload = {
   readTimeMin: number;
   author: string;
   publishedAt?: string | null;
+  sendPush?: boolean;
+  pushTitle?: string;
+  pushBody?: string;
+};
+
+export type AdminPostSaveResult = AdminPost & {
+  pushBroadcastId?: string;
+  pushStatus?: string;
+  pushError?: string;
+};
+
+export type PushStats = {
+  totalSubscribers: number;
+  activeSubscribers: number;
+  hasDeliverableSubscribers?: boolean;
+  vapidConfigured: boolean;
+  publicKey: string | null;
+};
+
+export type PushBroadcast = {
+  id: string;
+  title: string;
+  body: string;
+  url: string | null;
+  image: string | null;
+  postId: string | null;
+  status: "sending" | "sent" | "partial" | "failed" | string;
+  totalCount: number;
+  sentCount: number;
+  failedCount: number;
+  removedCount: number;
+  sentBy: string;
+  error: string | null;
+  sentAt: string;
+  completedAt: string | null;
 };
 
 export type PendingComment = {
@@ -82,20 +116,6 @@ export function setAdminToken(token: string | null) {
   else window.sessionStorage.removeItem(TOKEN_KEY);
 }
 
-function friendlyNetworkError(err: unknown): Error {
-  if (err instanceof Error) {
-    const msg = err.message.toLowerCase();
-    if (err.name === "AbortError" || msg.includes("aborted")) {
-      return new Error("Server is waking up. Please try again in a moment.");
-    }
-    if (msg.includes("failed to fetch") || msg.includes("networkerror") || msg.includes("load failed")) {
-      return new Error("Can't connect to the server right now. Please try again in a moment.");
-    }
-    return err;
-  }
-  return new Error("Something went wrong. Please try again.");
-}
-
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken();
   const headers = new Headers(init.headers);
@@ -107,7 +127,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const res = await fetch(`${API_URL}${path}`, {
+    const res = await fetch(`${apiUrl()}${path}`, {
       ...init,
       headers,
       signal: controller.signal,
@@ -125,7 +145,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     }
     return json.data as T;
   } catch (err) {
-    throw friendlyNetworkError(err);
+    throw friendlyApiError(err);
   } finally {
     clearTimeout(timeout);
   }
@@ -144,14 +164,14 @@ export const adminApi = {
   },
 
   createPost(payload: PostPayload) {
-    return request<AdminPost>("/api/admin/posts", {
+    return request<AdminPostSaveResult>("/api/admin/posts", {
       method: "POST",
       body: JSON.stringify(payload),
     });
   },
 
   updatePost(id: string, payload: Partial<PostPayload>) {
-    return request<AdminPost>(`/api/admin/posts/${id}`, {
+    return request<AdminPostSaveResult>(`/api/admin/posts/${id}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
@@ -198,11 +218,22 @@ export const adminApi = {
     });
   },
 
-  sendPush(title: string, body: string, url?: string) {
-    return request<{ successCount: number; failureCount: number }>("/api/admin/notifications/send", {
-      method: "POST",
-      body: JSON.stringify({ title, body, ...(url ? { url } : {}) }),
-    });
+  sendPush(payload: { title: string; body: string; url?: string; image?: string }) {
+    return request<{ id: string; broadcastId: string; status: string; sentCount: number; failedCount: number }>(
+      "/api/admin/notifications/send",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+
+  getPushStats() {
+    return request<PushStats>("/api/admin/push/stats");
+  },
+
+  listPushBroadcasts() {
+    return request<{ items: PushBroadcast[] }>("/api/admin/push/broadcasts?limit=50");
   },
 
   cacheStats() {
@@ -230,38 +261,59 @@ export const adminApi = {
 };
 
 async function uploadOneImage(file: File): Promise<string> {
-  const sig = await request<{
-    provider: "cloudinary";
-    cloudName: string;
-    apiKey: string;
-    timestamp: string;
-    folder: string;
-    signature: string;
-    uploadUrl: string;
-  }>("/api/uploads/presign", {
-    method: "POST",
-    body: JSON.stringify({ filename: file.name, contentType: file.type }),
-  });
-
+  // Preferred path: server receives the file, applies the Sensational Media watermark,
+  // uploads to storage, and returns the final public URL.
+  const token = getAdminToken();
   const form = new FormData();
-  form.append("api_key", sig.apiKey);
-  form.append("timestamp", sig.timestamp);
-  form.append("folder", sig.folder);
-  form.append("signature", sig.signature);
   form.append("file", file);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 60_000);
+  try {
+    const res = await fetch(`${apiUrl()}/api/uploads/image`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: form,
+      signal: controller.signal,
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      data?: { url?: string };
+      error?: { message?: string };
+    };
+    if (res.ok && json.ok !== false && json.data?.url) return json.data.url;
 
-  const res = await fetch(sig.uploadUrl, { method: "POST", body: form });
-  const data = (await res.json().catch(() => ({}))) as {
-    secure_url?: string;
-    error?: { message?: string };
-  };
-  if (!res.ok || !data.secure_url) {
-    if (res.status === 401) {
-      throw new Error(
-        "Cloudinary rejected the signature. The CLOUDINARY_API_SECRET on the server does not match the API key — update it in Render and redeploy.",
-      );
+    // Fallback for older servers: direct signed upload (no server-side watermark).
+    const sig = await request<{
+      provider: "cloudinary";
+      cloudName: string;
+      apiKey: string;
+      timestamp: string;
+      folder: string;
+      signature: string;
+      uploadUrl: string;
+    }>("/api/uploads/presign", {
+      method: "POST",
+      body: JSON.stringify({ filename: file.name, contentType: file.type }),
+    });
+    const direct = new FormData();
+    direct.append("api_key", sig.apiKey);
+    direct.append("timestamp", sig.timestamp);
+    direct.append("folder", sig.folder);
+    direct.append("signature", sig.signature);
+    direct.append("file", file);
+    const up = await fetch(sig.uploadUrl, { method: "POST", body: direct });
+    const data = (await up.json().catch(() => ({}))) as { secure_url?: string; error?: { message?: string } };
+    if (!up.ok || !data.secure_url) {
+      const msg = json.error?.message || data.error?.message;
+      if (up.status === 401) {
+        throw new Error("Cloudinary rejected the signature. The CLOUDINARY_API_SECRET on the server does not match the API key — update it in Render and redeploy.");
+      }
+      throw new Error(msg || "Image upload failed");
     }
-    throw new Error(data.error?.message || "Image upload failed");
+    return data.secure_url;
+  } catch (err) {
+    throw friendlyApiError(err);
+  } finally {
+    clearTimeout(timeout);
   }
-  return data.secure_url;
 }

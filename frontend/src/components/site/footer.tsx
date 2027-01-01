@@ -101,8 +101,19 @@ export function Footer() {
           </div>
         </div>
       </div>
-      <div className="border-t border-white/10 px-4 py-5 text-center text-xs text-zinc-400">
-        © {new Date().getFullYear()} DE SENSATIONAL MEDIA. Built by Great Ajoku + MSROC Team.
+      <div className="border-t border-white/10 px-4 py-6 text-center">
+        <nav aria-label="Trust and legal pages" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm font-medium text-zinc-200">
+          <Link href="/about" className="hover:text-[#C99700]">About</Link>
+          <span aria-hidden="true" className="text-zinc-600">|</span>
+          <Link href="/contact" className="hover:text-[#C99700]">Contact</Link>
+          <span aria-hidden="true" className="text-zinc-600">|</span>
+          <Link href="/privacy-policy" className="hover:text-[#C99700]">Privacy Policy</Link>
+          <span aria-hidden="true" className="text-zinc-600">|</span>
+          <Link href="/disclaimer" className="hover:text-[#C99700]">Disclaimer</Link>
+        </nav>
+        <p className="mt-3 text-xs text-zinc-400">
+          © {new Date().getFullYear()} DE SENSATIONAL MEDIA. Built by Great Ajoku + MSROC Team.
+        </p>
       </div>
     </footer>
   );

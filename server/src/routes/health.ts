@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { pingDb } from "../db/index.js";
 import { isFirebaseConfigured } from "../lib/firebase.js";
+import { isWebPushConfigured } from "../lib/web-push.js";
 
 export const healthRouter = Router();
 
@@ -23,6 +24,7 @@ healthRouter.get("/", async (_req, res) => {
     checks: {
       db,
       firebase: isFirebaseConfigured() ? "configured" : "not_configured",
+      webPush: isWebPushConfigured() ? "configured" : "not_configured",
       r2: process.env.R2_BUCKET_NAME ? "configured" : "not_configured",
     },
   });

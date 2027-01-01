@@ -3,6 +3,9 @@ import { db } from "../db/index.js";
 import { comments, posts } from "../db/schema.js";
 import { ApiError } from "../lib/http.js";
 import { cached, cacheTtl, invalidateComments } from "../lib/cache.js";
+import { broadcast } from "../realtime.js";
+
+const STICKER_TOKEN = /\[\[sticker:[a-z0-9-]+\]\]/;
 
 function generateGuestName(): string {
   return `Guest_${Math.floor(1000 + Math.random() * 9000)}`;
@@ -141,6 +144,7 @@ export async function createComment(input: {
   });
 
   invalidateComments(input.postSlug);
+  broadcast({ type: "comments", slug: input.postSlug, action: "created", id: created.id });
   return created;
 }
 
@@ -152,6 +156,7 @@ export async function moderateComment(id: string, status: "approved" | "rejected
     .returning();
   if (!updated) throw new ApiError(404, "Comment not found");
   invalidateComments();
+  broadcast({ type: "content" });
   return updated;
 }
 
@@ -176,6 +181,7 @@ export async function deleteComment(id: string) {
   const [deleted] = await db().delete(comments).where(eq(comments.id, id)).returning({ id: comments.id });
   if (!deleted) throw new ApiError(404, "Comment not found");
   invalidateComments();
+  broadcast({ type: "content" });
   return deleted;
 }
 
@@ -190,17 +196,21 @@ export async function updateOwnComment(
   const body = input.body.trim();
   if (body.length < 2) throw new ApiError(400, "Comment is too short");
   if (body.length > 2000) throw new ApiError(400, "Comment is too long");
+  if (STICKER_TOKEN.test(body)) throw new ApiError(400, "Sticker comments cannot be edited");
   const nextAuthorName = input.authorName?.trim().slice(0, 80);
 
   const result = await db().transaction(async (tx) => {
     const [owned] = await tx
-      .select({ id: comments.id, deviceId: comments.deviceId, postId: comments.postId })
+      .select({ id: comments.id, deviceId: comments.deviceId, postId: comments.postId, body: comments.body })
       .from(comments)
       .where(eq(comments.id, id))
       .limit(1);
     if (!owned) throw new ApiError(404, "Comment not found");
     if (owned.deviceId !== deviceId) {
       throw new ApiError(403, "You can only change your own comment");
+    }
+    if (STICKER_TOKEN.test(owned.body)) {
+      throw new ApiError(400, "Sticker comments cannot be edited");
     }
 
     const [updated] = await tx
@@ -231,6 +241,9 @@ export async function updateOwnComment(
   });
 
   invalidateComments(result.slug);
+  if (result.slug) {
+    broadcast({ type: "comments", slug: result.slug, action: "updated", id: result.updated.id });
+  }
   return { ...result.updated, mine: true, replies: [] };
 }
 
@@ -265,5 +278,8 @@ export async function deleteOwnComment(id: string, deviceId: string) {
   });
 
   invalidateComments(result.slug);
+  if (result.slug) {
+    broadcast({ type: "comments", slug: result.slug, action: "deleted", id: result.deleted.id });
+  }
   return result.deleted;
 }

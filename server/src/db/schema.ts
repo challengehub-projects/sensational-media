@@ -170,6 +170,47 @@ export const notificationLogs = pgTable("notification_logs", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Native Web Push (VAPID) browser subscriptions: endpoint + p256dh + auth keys. */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    userAgent: text("user_agent"),
+    isActive: boolean("is_active").notNull().default(true),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("push_subscriptions_endpoint_uidx").on(t.endpoint),
+    index("push_subscriptions_active_idx").on(t.isActive),
+  ],
+);
+
+export const pushBroadcasts = pgTable(
+  "push_broadcasts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    title: varchar("title", { length: 200 }).notNull(),
+    body: text("body").notNull(),
+    url: text("url"),
+    image: text("image"),
+    postId: uuid("post_id").references(() => posts.id, { onDelete: "set null" }),
+    status: varchar("status", { length: 20 }).notNull().default("sending"), // sending | sent | partial | failed
+    totalCount: integer("total_count").notNull().default(0),
+    sentCount: integer("sent_count").notNull().default(0),
+    failedCount: integer("failed_count").notNull().default(0),
+    removedCount: integer("removed_count").notNull().default(0),
+    sentBy: varchar("sent_by", { length: 255 }).notNull().default("admin"),
+    error: text("error"),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (t) => [index("push_broadcasts_sent_at_idx").on(t.sentAt)],
+);
+
 export const postsRelations = relations(posts, ({ many }) => ({
   comments: many(comments),
 }));
@@ -192,3 +233,5 @@ export type Subscriber = typeof subscribers.$inferSelect;
 export type PushToken = typeof pushTokens.$inferSelect;
 export type CategoryRow = typeof categories.$inferSelect;
 export type NewCategoryRow = typeof categories.$inferInsert;
+export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;
+export type PushBroadcast = typeof pushBroadcasts.$inferSelect;

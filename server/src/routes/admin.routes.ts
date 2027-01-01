@@ -8,7 +8,6 @@ import * as postController from "../controllers/post.controller.js";
 import * as commentController from "../controllers/comment.controller.js";
 import * as subscriberController from "../controllers/subscriber.controller.js";
 import * as notificationController from "../controllers/notification.controller.js";
-import * as newsletterController from "../controllers/newsletter.controller.js";
 import * as categoryController from "../controllers/category.controller.js";
 
 export const adminRouter = Router();
@@ -52,12 +51,12 @@ adminRouter.delete("/comments/:id", requireAuth(["admin", "moderator"]), comment
 // Subscribers
 adminRouter.get("/subscribers", requireAuth(["admin"]), subscriberController.list);
 
-// Push notifications
+// Push notifications (native Web Push / VAPID)
 adminRouter.post("/notifications/send", requireAuth(["admin"]), notificationController.send);
 adminRouter.get("/notifications/logs", requireAuth(["admin"]), notificationController.logs);
-
-// Newsletter (Resend) - batched; respects 100/day free tier via maxRecipients
-adminRouter.post("/newsletter/broadcast", requireAuth(["admin"]), newsletterController.broadcast);
+adminRouter.get("/push/stats", requireAuth(["admin"]), notificationController.pushStats);
+adminRouter.get("/push/broadcasts", requireAuth(["admin"]), notificationController.logs);
+adminRouter.post("/push/broadcast", requireAuth(["admin"]), notificationController.send);
 
 // Cache controls for the single-instance NodeCache layer
 adminRouter.get("/cache/stats", requireAuth(["admin"]), (_req, res) => ok(res, cacheStats()));

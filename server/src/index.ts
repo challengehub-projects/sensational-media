@@ -1,6 +1,7 @@
 import cors from "cors";
 import dotenv from "dotenv";
 import express from "express";
+import { createServer } from "node:http";
 
 import { healthRouter } from "./routes/health.js";
 import { postRouter } from "./routes/post.routes.js";
@@ -13,6 +14,7 @@ import { categoryRouter } from "./routes/category.routes.js";
 import { Router } from "express";
 import * as searchController from "./controllers/search.controller.js";
 import { errorHandler, notFound } from "./middleware/error.js";
+import { attachRealtime } from "./realtime.js";
 
 dotenv.config();
 
@@ -59,6 +61,16 @@ app.use("/api/admin", adminRouter);
 app.use(notFound);
 app.use(errorHandler);
 
-app.listen(port, () => {
+const server = createServer(app);
+attachRealtime(server);
+
+// Keep idle connections warm through the load balancer to avoid constant TLS
+// handshakes under heavy traffic; requestTimeout prevents hung sockets.
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 66_000;
+server.requestTimeout = 30_000;
+
+server.listen(port, () => {
   console.log(`Sensational Media API listening on http://localhost:${port}`);
+  console.log(`Realtime socket available at /api/realtime`);
 });

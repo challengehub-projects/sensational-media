@@ -3,6 +3,8 @@ import { db } from "../db/index.js";
 import { posts, comments, postLikes, postViews } from "../db/schema.js";
 import { ApiError } from "../lib/http.js";
 import { cached, cacheTtl, invalidatePosts } from "../lib/cache.js";
+import { broadcast } from "../realtime.js";
+import { startWebPushBroadcast } from "./web-push.service.js";
 import type { NewPost } from "../db/schema.js";
 
 export type PostCategory = "entertainment" | "futo-gist" | "news" | "sports" | "academics" | "finance" | (string & {});
@@ -28,6 +30,46 @@ async function withCommentCounts<T extends { id: string }>(items: T[]) {
 
   const byPost = new Map(rows.map((row) => [row.postId, Number(row.total)]));
   return items.map((item) => ({ ...item, commentCount: byPost.get(item.id) ?? 0 }));
+}
+
+export type PushPostOptions = {
+  sendPush?: boolean;
+  pushTitle?: string;
+  pushBody?: string;
+  sentBy?: string;
+};
+
+function excerptFromBody(body: unknown, fallback = "Fresh gist just dropped. Tap to read the full story.") {
+  if (!Array.isArray(body)) return fallback;
+  const first = body.find((p) => typeof p === "string" && p.trim().length > 0) as string | undefined;
+  if (!first) return fallback;
+  const clean = first.replace(/\s+/g, " ").trim();
+  return clean.length > 140 ? `${clean.slice(0, 137).trimEnd()}...` : clean;
+}
+
+/** Opt-in post push: never throws into post save/publish, logs failures for the admin Push tab. */
+async function queuePostPush(
+  post: { id: string; title: string; slug: string; excerpt?: string | null; body?: unknown; coverImage?: string | null; status: string },
+  opts: PushPostOptions,
+) {
+  if (!opts.sendPush || post.status !== "published") return {};
+  try {
+    const title = (opts.pushTitle || "").trim() || post.title || "New story on DE SENSATIONAL MEDIA";
+    const body = ((opts.pushBody || "").trim() || post.excerpt?.trim() || excerptFromBody(post.body)).slice(0, 220);
+    const log = await startWebPushBroadcast({
+      title,
+      body: body || "Fresh gist just dropped. Tap to read the full story.",
+      url: `/post/${post.slug}`,
+      image: post.coverImage || null,
+      postId: post.id,
+      sentBy: opts.sentBy || "post-publish",
+    });
+    return { pushBroadcastId: log.id, pushStatus: log.status };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Push notification could not be sent.";
+    console.error("[push] failed to queue post notification", message);
+    return { pushError: message };
+  }
 }
 
 export async function listPosts(input: ListPostsInput) {
@@ -126,21 +168,23 @@ async function ensureUniqueSlug(base: string, excludeId?: string) {
   }
 }
 
-export type CreatePostInput = Omit<NewPost, "id" | "createdAt" | "updatedAt" | "views" | "likes" | "slug"> & {
-  slug?: string;
-};
+export type CreatePostInput = Omit<NewPost, "id" | "createdAt" | "updatedAt" | "views" | "likes" | "slug"> &
+  PushPostOptions & {
+    slug?: string;
+  };
 
 export async function createPost(input: CreatePostInput) {
-  const slug = await ensureUniqueSlug(input.slug || input.title);
+  const { sendPush, pushTitle, pushBody, sentBy, ...postInput } = input;
+  const slug = await ensureUniqueSlug(postInput.slug || postInput.title);
   const publishedAt =
-    input.status === "published" ? (input.publishedAt ?? new Date()) : input.publishedAt ?? null;
-  const readTimeMin = estimateReadTimeMin(input.body as string[] | undefined, input.readTimeMin ?? 2);
+    postInput.status === "published" ? (postInput.publishedAt ?? new Date()) : postInput.publishedAt ?? null;
+  const readTimeMin = estimateReadTimeMin(postInput.body as string[] | undefined, postInput.readTimeMin ?? 2);
 
   try {
     const [created] = await db()
       .insert(posts)
       .values({
-        ...input,
+        ...postInput,
         readTimeMin,
         slug,
         publishedAt,
@@ -149,7 +193,9 @@ export async function createPost(input: CreatePostInput) {
       .returning();
 
     invalidatePosts();
-    return created;
+    broadcast({ type: "content" });
+    const pushMeta = await queuePostPush(created, { sendPush, pushTitle, pushBody, sentBy });
+    return Object.assign(created, pushMeta);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.includes("invalid input value for enum") && msg.includes("post_category")) {
@@ -162,29 +208,30 @@ export async function createPost(input: CreatePostInput) {
 export type UpdatePostInput = Partial<CreatePostInput>;
 
 export async function updatePost(id: string, input: UpdatePostInput) {
+  const { sendPush, pushTitle, pushBody, sentBy, ...postInput } = input;
   const existing = await getPostById(id);
 
   let slug = existing.slug;
-  if (input.slug) slug = await ensureUniqueSlug(input.slug, id);
-  else if (input.title && !existing.slug) slug = await ensureUniqueSlug(input.title, id);
+  if (postInput.slug) slug = await ensureUniqueSlug(postInput.slug, id);
+  else if (postInput.title && !existing.slug) slug = await ensureUniqueSlug(postInput.title, id);
 
-  const nextStatus = input.status ?? existing.status;
-  let publishedAt = input.publishedAt ?? existing.publishedAt;
+  const nextStatus = postInput.status ?? existing.status;
+  let publishedAt = postInput.publishedAt ?? existing.publishedAt;
   if (nextStatus === "published" && !publishedAt) publishedAt = new Date();
 
   // If pinning hero, unpin others.
-  if (input.pinnedHero === true) {
+  if (postInput.pinnedHero === true) {
     await db().update(posts).set({ pinnedHero: false, updatedAt: new Date() }).where(eq(posts.pinnedHero, true));
   }
 
-  const readTimeMin = input.body
-    ? estimateReadTimeMin(input.body as string[] | undefined, existing.readTimeMin)
-    : input.readTimeMin;
+  const readTimeMin = postInput.body
+    ? estimateReadTimeMin(postInput.body as string[] | undefined, existing.readTimeMin)
+    : postInput.readTimeMin;
 
   const [updated] = await db()
     .update(posts)
     .set({
-      ...input,
+      ...postInput,
       ...(readTimeMin !== undefined ? { readTimeMin } : {}),
       slug,
       publishedAt,
@@ -194,13 +241,21 @@ export async function updatePost(id: string, input: UpdatePostInput) {
     .returning();
 
   invalidatePosts();
-  return updated;
+  broadcast({ type: "content" });
+
+  // Only send when checkbox explicitly ticked and post is live (never for drafts).
+  const pushMeta =
+    updated.status === "published"
+      ? await queuePostPush(updated, { sendPush: Boolean(sendPush), pushTitle, pushBody, sentBy })
+      : {};
+  return Object.assign(updated, pushMeta);
 }
 
 export async function deletePost(id: string) {
   const existing = await getPostById(id);
   await db().delete(posts).where(eq(posts.id, id));
   invalidatePosts();
+  broadcast({ type: "content" });
   return existing;
 }
 
@@ -243,6 +298,7 @@ export async function incrementView(slug: string, deviceId?: string) {
   });
 
   if (result.counted) invalidatePosts();
+  broadcast({ type: "post", slug, action: "views", value: result.views });
   return { id: result.id, views: result.views };
 }
 
@@ -299,7 +355,10 @@ export async function toggleLike(slug: string, action: "like" | "unlike", device
     return { id: updated!.id, likes: updated!.likes, liked, changed };
   });
 
-  if (result.changed) invalidatePosts();
+  if (result.changed) {
+    invalidatePosts();
+    broadcast({ type: "post", slug, action: "likes", value: result.likes });
+  }
   return { id: result.id, likes: result.likes, liked: result.liked };
 }
 

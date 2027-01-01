@@ -29,11 +29,11 @@ function alpha(value: string) {
 
 function tokens(value: string) {
   return normalize(value).split(" ").filter(Boolean);
-}
+} 
 
 function alphaTokens(value: string) {
   return alpha(value).split(" ").filter(Boolean);
-}
+}    
 
 function levenshtein(a: string, b: string) {
   if (a === b) return 0;
@@ -49,7 +49,7 @@ function levenshtein(a: string, b: string) {
     }
     for (let j = 0; j <= b.length; j++) prev[j] = curr[j];
   }
-  return prev[b.length];
+  return prev[b.length]
 }
 
 function similarity(a: string, b: string) {

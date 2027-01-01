@@ -10,8 +10,11 @@ import {
   type AdminPost,
   type PendingComment,
   type PostPayload,
+  type PushBroadcast,
+  type PushStats,
   type Subscriber,
 } from "@/lib/admin-api";
+import { friendlyApiError } from "@/lib/api-errors";
 import { CATEGORY_LABELS, categoryLabel, formatDate } from "@/lib/utils";
 import type { Category } from "@/lib/types";
 
@@ -34,6 +37,9 @@ type FormState = {
   status: "draft" | "published";
   commentMode: "open" | "locked" | "off";
   pinnedHero: boolean;
+  sendPush: boolean;
+  pushTitle: string;
+  pushBody: string;
 };
 
 const EMPTY_FORM: FormState = {
@@ -47,6 +53,10 @@ const EMPTY_FORM: FormState = {
   status: "published",
   commentMode: "open",
   pinnedHero: false,
+  // Default on: when a post is published, subscribers get a web push alert.
+  sendPush: true,
+  pushTitle: "",
+  pushBody: "",
 };
 
 const inputClass =
@@ -55,12 +65,6 @@ const btnPrimary =
   "inline-flex items-center justify-center rounded-full bg-[#C99700] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#A67F00] disabled:opacity-50";
 const btnGhost =
   "inline-flex items-center justify-center rounded-full border border-black/10 bg-white px-4 py-2 text-sm font-semibold text-zinc-700 transition hover:border-[#C99700] hover:text-[#A67F00] disabled:opacity-50";
-
-function message(err: unknown) {
-  if (err instanceof Error) return err.message;
-  if (typeof err === "string") return err;
-  return "Something went wrong";
-}
 
 type Toast = { id: number; kind: "success" | "error" | "info"; message: string };
 
@@ -174,7 +178,16 @@ function buildPayload(form: FormState, status: FormState["status"]): PostPayload
       .filter(Boolean),
     readTimeMin: Math.max(1, Math.ceil(words / 200)),
     author: form.author.trim() || "DE SENSATIONAL MEDIA",
+    sendPush: form.sendPush,
+    pushTitle: form.pushTitle.trim() || form.title.trim(),
+    pushBody:
+      form.pushBody.trim() || (first.length > 200 ? `${first.slice(0, 197).trimEnd()}...` : first),
   };
+}
+
+function excerptFromStory(story: string, title: string) {
+  const first = story.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean)[0] || title.trim();
+  return first.length > 200 ? `${first.slice(0, 197).trimEnd()}...` : first;
 }
 
 export function AdminDashboard() {
@@ -198,7 +211,9 @@ export function AdminDashboard() {
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [editingCategoryLabel, setEditingCategoryLabel] = useState("");
   const [cache, setCache] = useState<Record<string, number> | null>(null);
-  const [push, setPush] = useState({ title: "", body: "", url: "" });
+  const [push, setPush] = useState({ title: "", body: "", url: "", image: "" });
+  const [pushStats, setPushStats] = useState<PushStats | null>(null);
+  const [pushHistory, setPushHistory] = useState<PushBroadcast[]>([]);
 
   const categoryOptions = (categories.length
     ? categories.map((c) => ({ slug: c.slug, label: c.label }))
@@ -229,14 +244,7 @@ export function AdminDashboard() {
 
   const flag = useCallback(
     (err: unknown) => {
-      const raw = message(err);
-      const lower = raw.toLowerCase();
-      const text =
-        lower.includes("failed to fetch") || lower.includes("networkerror") || lower.includes("load failed")
-          ? "Can't connect to the server right now. Please try again in a moment."
-          : lower.includes("taking too long") || lower.includes("waking up")
-            ? "The server is waking up. Please try again in a moment."
-            : raw;
+      const text = friendlyApiError(err).message;
       setError(text);
       setNotice("");
       pushToast("error", text);
@@ -283,6 +291,15 @@ export function AdminDashboard() {
     }
   }
 
+  const refreshPushData = useCallback(async () => {
+    const [stats, broadcasts] = await Promise.all([
+      adminApi.getPushStats().catch(() => null),
+      adminApi.listPushBroadcasts().catch(() => null),
+    ]);
+    if (stats) setPushStats(stats);
+    if (broadcasts) setPushHistory(broadcasts.items);
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -304,7 +321,8 @@ export function AdminDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [flag]);
+    void refreshPushData();
+  }, [flag, refreshPushData]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -325,6 +343,25 @@ export function AdminDashboard() {
     const id = window.setInterval(() => setSeconds((s) => Math.max(0, s - 1)), 1000);
     return () => window.clearInterval(id);
   }, [timerStarted]);
+
+  // Refresh push stats/history when opening the Push tab and poll while a broadcast is sending.
+  useEffect(() => {
+    if (!session || tab !== "push") return;
+    const t = window.setTimeout(() => {
+      void refreshPushData();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [session, tab, refreshPushData]);
+
+  useEffect(() => {
+    if (!session) return;
+    const hasSending = pushHistory.some((b) => b.status === "sending");
+    if (!hasSending) return;
+    const id = window.setInterval(() => {
+      void refreshPushData();
+    }, 3_000);
+    return () => window.clearInterval(id);
+  }, [session, pushHistory, refreshPushData]);
 
   async function onLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -451,11 +488,9 @@ export function AdminDashboard() {
     setNotice("");
     try {
       const payload = buildPayload(form, status);
-      if (editingId) {
-        await adminApi.updatePost(editingId, payload);
-      } else {
-        await adminApi.createPost(payload);
-      }
+      const saved = editingId
+        ? await adminApi.updatePost(editingId, payload)
+        : await adminApi.createPost(payload);
       const cleanup = await flushDeletes();
       const base = editingId
         ? "Post updated."
@@ -467,9 +502,20 @@ export function AdminDashboard() {
         : cleanup.deleted
           ? ` Removed ${cleanup.deleted} old image${cleanup.deleted === 1 ? "" : "s"} from Cloudinary.`
           : "";
+      const pushNote =
+        payload.sendPush && status === "published"
+          ? saved?.pushError
+            ? ` Push was not sent: ${saved.pushError}`
+            : saved?.pushBroadcastId
+              ? " Push notification is going out to subscribers — open the Push tab for delivery counts."
+              : " Push was not sent because the story is not published."
+          : "";
       resetForm();
       await load();
-      notify(base + cleanupNote, cleanup.failed ? "info" : "success");
+      notify(
+        base + cleanupNote + pushNote,
+        cleanup.failed || (payload.sendPush && (saved?.pushError || status !== "published")) ? "info" : "success",
+      );
     } catch (err) {
       flag(err);
     } finally {
@@ -491,6 +537,10 @@ export function AdminDashboard() {
       status: post.status,
       commentMode: post.commentMode,
       pinnedHero: post.pinnedHero,
+      // Leave off when editing an existing post to avoid accidental duplicate blasts.
+      sendPush: false,
+      pushTitle: "",
+      pushBody: "",
     });
     setEditingId(post.id);
     setTab("compose");
@@ -571,20 +621,47 @@ export function AdminDashboard() {
     });
   }
 
-  async function sendPush(e: React.FormEvent) {
+  function sendPush(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const result = await adminApi.sendPush(push.title, push.body, push.url || undefined);
-      notify(`Push sent: ${result.successCount} delivered, ${result.failureCount} failed.`);
-      setPush({ title: "", body: "", url: "" });
-    } catch (err) {
-      flag(err);
-    } finally {
-      setBusy(false);
+    if (!push.title.trim() || !push.body.trim()) {
+      flag("Add a notification title and a short message first.");
+      return;
     }
+    const count = pushStats?.activeSubscribers;
+    askConfirm({
+      title: "Broadcast push notification?",
+      message:
+        count !== undefined
+          ? `This will send “${push.title.trim()}” to ${count} active push subscriber${count === 1 ? "" : "s"} on their phones/browsers. Notifications cannot be recalled once sent.`
+          : `This will send “${push.title.trim()}” to all active push subscribers. Notifications cannot be recalled once sent.`,
+      confirmLabel: "Send to everyone",
+      onConfirm: async () => {
+        setBusy(true);
+        setError("");
+        try {
+          await adminApi.sendPush({
+            title: push.title.trim(),
+            body: push.body.trim(),
+            url: push.url.trim() || "/",
+            ...(push.image.trim() ? { image: push.image.trim() } : {}),
+          });
+          notify("Push broadcast started. Watch live delivery counts in the history below.");
+          setPush({ title: "", body: "", url: "", image: "" });
+          await refreshPushData();
+        } catch (err) {
+          flag(err);
+          await refreshPushData();
+        } finally {
+          setBusy(false);
+        }
+      },
+    });
   }
+
+  const editingSlug = editingId ? posts.find((p) => p.id === editingId)?.slug : undefined;
+  const effectivePushTitle = form.pushTitle.trim() || form.title.trim() || "Post headline";
+  const effectivePushBody =
+    form.pushBody.trim() || excerptFromStory(form.story, form.title) || "Fresh gist just dropped.";
 
   async function clearCache() {
     try {
@@ -689,7 +766,7 @@ export function AdminDashboard() {
     { id: "categories", label: "Categories", badge: categories.length || undefined },
     { id: "comments", label: "Comments", badge: comments.length },
     { id: "subscribers", label: "Subscribers", badge: subscribers.length },
-    { id: "push", label: "Push" },
+    { id: "push", label: "Push", badge: pushStats ? pushStats.activeSubscribers : undefined },
   ];
 
   return (
@@ -1036,6 +1113,79 @@ export function AdminDashboard() {
                   </div>
                 </div>
               </details>
+
+              <div className="rounded-2xl border border-black/10 bg-zinc-50/80 p-4 sm:p-5">
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    className="mt-1 h-4 w-4 accent-[#E11D2A]"
+                    checked={form.sendPush}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        sendPush: e.target.checked,
+                        pushTitle: e.target.checked && !f.pushTitle ? f.title : f.pushTitle,
+                        pushBody: e.target.checked && !f.pushBody ? excerptFromStory(f.story, f.title) : f.pushBody,
+                      }))
+                    }
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold text-zinc-900">
+                      Notify subscribers when this goes live
+                    </span>
+                    <span className="mt-0.5 block text-xs leading-5 text-zinc-500">
+                      Sends a web push alert to everyone subscribed on the website.
+                    </span>
+                  </span>
+                </label>
+                {form.sendPush && (
+                  <div className="mt-3 space-y-3 border-t border-black/8 pt-3">
+                    <input
+                      className={inputClass}
+                      placeholder="Push title (defaults to post headline)"
+                      value={form.pushTitle}
+                      onChange={(e) => setForm((f) => ({ ...f, pushTitle: e.target.value }))}
+                      maxLength={200}
+                    />
+                    <textarea
+                      className={`${inputClass} min-h-20`}
+                      placeholder="Push message (defaults to post excerpt / first paragraph)"
+                      value={form.pushBody}
+                      onChange={(e) => setForm((f) => ({ ...f, pushBody: e.target.value }))}
+                      maxLength={1000}
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+                      <span>
+                        Link: {editingSlug ? `/post/${editingSlug}` : "/post/…"} · uses cover image. Sends only when
+                        published.
+                      </span>
+                      <button
+                        type="button"
+                        className="font-semibold text-[#E11D2A] hover:underline"
+                        onClick={() =>
+                          setForm((f) => ({
+                            ...f,
+                            pushTitle: f.title,
+                            pushBody: excerptFromStory(f.story, f.title),
+                          }))
+                        }
+                      >
+                        Reset to headline &amp; excerpt
+                      </button>
+                    </div>
+                    <div className="rounded-xl border border-black/8 bg-white px-4 py-3">
+                      <p className="text-xs font-bold text-zinc-900">{effectivePushTitle}</p>
+                      <p className="mt-1 text-xs leading-5 text-zinc-600">{effectivePushBody}</p>
+                    </div>
+                    {form.status !== "published" && (
+                      <p className="text-xs font-medium text-[#A67F00]">
+                        Tip: this post is saved as a draft. Push only goes out when you click Publish / Update &amp;
+                        publish.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
 
               <div className="flex flex-wrap gap-3 border-t border-black/8 pt-5">
                 <button className={btnPrimary} disabled={busy} onClick={() => void save("published")}>
@@ -1391,52 +1541,193 @@ export function AdminDashboard() {
       )}
 
       {tab === "push" && (
-        <section className="mt-7 grid gap-6 lg:grid-cols-2">
-          <form onSubmit={sendPush} className="rounded-3xl border border-black/10 bg-white p-6 sm:p-8">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E11D2A]">Firebase push</p>
-            <h2 className="mt-2 text-2xl font-black tracking-tight text-zinc-950">Broadcast a notification</h2>
-            <div className="mt-6 space-y-4">
-              <input
-                className={inputClass}
-                placeholder="Notification title"
-                value={push.title}
-                onChange={(e) => setPush((p) => ({ ...p, title: e.target.value }))}
-                required
-              />
-              <textarea
-                className={`${inputClass} min-h-28`}
-                placeholder="Short message"
-                value={push.body}
-                onChange={(e) => setPush((p) => ({ ...p, body: e.target.value }))}
-                required
-              />
-              <input
-                className={inputClass}
-                placeholder="Link (optional)"
-                value={push.url}
-                onChange={(e) => setPush((p) => ({ ...p, url: e.target.value }))}
-              />
-              <button className={btnPrimary} disabled={busy}>
-                {busy ? "Sending…" : "Send to everyone"}
+        <div className="mt-7 space-y-6">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="rounded-3xl border border-black/10 bg-white p-5">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-zinc-500">Total subscribers</p>
+              <p className="mt-2 text-3xl font-black text-zinc-950">{pushStats ? pushStats.totalSubscribers : "—"}</p>
+              <p className="mt-1 text-xs text-zinc-500">All browsers saved in Neon</p>
+            </div>
+            <div className="rounded-3xl border border-[#E11D2A]/20 bg-[#FFF8F8] p-5">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#E11D2A]">Active subscribers</p>
+              <p className="mt-2 text-3xl font-black text-zinc-950">{pushStats ? pushStats.activeSubscribers : "—"}</p>
+              <p className="mt-1 text-xs text-zinc-500">Reachable for the next broadcast</p>
+            </div>
+            <div className="rounded-3xl border border-black/10 bg-white p-5">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-zinc-500">Push service</p>
+              <p
+                className={`mt-2 text-lg font-black ${pushStats?.vapidConfigured ? "text-emerald-700" : "text-[#B8121D]"}`}
+              >
+                {pushStats ? (pushStats.vapidConfigured ? "Configured (VAPID)" : "Missing VAPID keys") : "Checking…"}
+              </p>
+              <p className="mt-1 text-xs text-zinc-500">Native Web Push (no Firebase needed)</p>
+            </div>
+          </div>
+
+          {pushStats && !pushStats.vapidConfigured && (
+            <div className="rounded-2xl border border-[#E11D2A]/25 bg-red-50 px-5 py-4 text-sm leading-6 text-red-800">
+              <strong>Server VAPID keys are not set yet.</strong> Add <code>VAPID_PUBLIC_KEY</code>,{" "}
+              <code>VAPID_PRIVATE_KEY</code> and <code>VAPID_SUBJECT</code> in Render → Environment, then redeploy before
+              sending broadcasts.
+            </div>
+          )}
+
+          <section className="grid gap-6 lg:grid-cols-2">
+            <form onSubmit={sendPush} className="rounded-3xl border border-black/10 bg-white p-6 sm:p-8">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E11D2A]">Native Web Push</p>
+              <h2 className="mt-2 text-2xl font-black tracking-tight text-zinc-950">Broadcast a notification</h2>
+              <p className="mt-1 text-sm text-zinc-500">
+                Sends straight to subscribed browsers on Android, Chrome, Edge, Firefox and desktop.
+              </p>
+              <div className="mt-6 space-y-4">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-zinc-700">Title</label>
+                  <input
+                    className={inputClass}
+                    placeholder="e.g. Breaking: Super Eagles name starting XI"
+                    value={push.title}
+                    onChange={(e) => setPush((p) => ({ ...p, title: e.target.value }))}
+                    maxLength={200}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-zinc-700">Message</label>
+                  <textarea
+                    className={`${inputClass} min-h-28`}
+                    placeholder="Short gist that makes people want to tap…"
+                    value={push.body}
+                    onChange={(e) => setPush((p) => ({ ...p, body: e.target.value }))}
+                    maxLength={1000}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-zinc-700">Article / destination link</label>
+                  <input
+                    className={inputClass}
+                    placeholder="/post/slug or https://… (optional, defaults to homepage)"
+                    value={push.url}
+                    onChange={(e) => setPush((p) => ({ ...p, url: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-zinc-700">Image URL (optional)</label>
+                  <input
+                    className={inputClass}
+                    placeholder="https://… (big picture inside the notification)"
+                    value={push.image}
+                    onChange={(e) => setPush((p) => ({ ...p, image: e.target.value }))}
+                  />
+                </div>
+
+                {(push.title || push.body) && (
+                  <div className="rounded-2xl border border-black/8 bg-zinc-50 px-4 py-3">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Preview</p>
+                    <p className="mt-1 text-sm font-bold text-zinc-900">{push.title || "Notification title"}</p>
+                    <p className="mt-0.5 text-xs leading-5 text-zinc-600">{push.body || "Notification message"}</p>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <button className={btnPrimary} disabled={busy || pushStats?.vapidConfigured === false}>
+                    {busy ? "Starting…" : "Send to everyone"}
+                  </button>
+                  <button
+                    type="button"
+                    className={btnGhost}
+                    disabled={busy}
+                    onClick={() => void refreshPushData()}
+                  >
+                    Refresh stats
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            <div className="rounded-3xl bg-[#0B0B0B] p-6 text-white sm:p-8">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#F3D58A]">How delivery works</p>
+              <ul className="mt-4 space-y-3 text-sm leading-6 text-zinc-300">
+                <li>• Subscribers tap Subscribe on the bottom prompt (or homepage card) — no login needed.</li>
+                <li>• Unsubscribed or expired browsers (404/410 from Google/Mozilla/Apple) are removed automatically.</li>
+                <li>• Delivery runs in the background and updates live below — large broadcasts never time out.</li>
+                <li>
+                  • On iPhone/iPad, readers must first tap Share → <strong>Add to Home Screen</strong> and open the icon.
+                </li>
+              </ul>
+              <div className="mt-6 rounded-2xl bg-white/5 p-4 text-xs leading-5 text-zinc-400">
+                <p className="font-semibold text-zinc-200">Recent totals</p>
+                <p className="mt-1">
+                  {pushHistory.filter((b) => b.status === "sending").length} sending ·{" "}
+                  {pushHistory.filter((b) => b.status === "sent").length} completed cleanly ·{" "}
+                  {pushHistory.reduce((sum, b) => sum + b.sentCount, 0).toLocaleString()} notifications delivered across
+                  listed broadcasts
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section className="rounded-3xl border border-black/10 bg-white p-6 sm:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-xl font-black tracking-tight text-zinc-950">Broadcast history</h3>
+                <p className="mt-1 text-sm text-zinc-500">Latest {pushHistory.length} broadcasts, newest first.</p>
+              </div>
+              <button
+                type="button"
+                className={btnGhost}
+                onClick={() => void refreshPushData()}
+              >
+                Refresh history
               </button>
             </div>
-          </form>
-          <div className="rounded-3xl bg-[#0B0B0B] p-6 text-white sm:p-8">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#F3D58A]">Cache health</p>
-            <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
-              {cache &&
-                Object.entries(cache).map(([key, value]) => (
-                  <div key={key} className="rounded-2xl bg-white/5 p-4">
-                    <p className="text-xs text-zinc-400">{key}</p>
-                    <p className="mt-1 text-xl font-black text-white">{value}</p>
-                  </div>
-                ))}
-            </div>
-            <p className="mt-5 text-xs leading-5 text-zinc-500">
-              Reads are cached in memory. Publishing, editing, deleting, likes, views and comments clear the affected keys.
-            </p>
-          </div>
-        </section>
+
+            {pushHistory.length === 0 ? (
+              <p className="mt-6 rounded-2xl bg-zinc-50 px-5 py-8 text-center text-sm text-zinc-500">
+                No push broadcasts yet. Send your first one above (or tick “Send push notification for this post” when
+                publishing).
+              </p>
+            ) : (
+              <div className="mt-5 space-y-3">
+                {pushHistory.map((b) => {
+                  const tone =
+                    b.status === "sent"
+                      ? "bg-emerald-50 text-emerald-700"
+                      : b.status === "sending"
+                        ? "bg-amber-50 text-amber-700"
+                        : b.status === "partial"
+                          ? "bg-orange-50 text-orange-700"
+                          : "bg-red-50 text-red-700";
+                  return (
+                    <div key={b.id} className="rounded-2xl border border-black/8 p-4 sm:p-5">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-bold text-zinc-950">{b.title}</p>
+                          <p className="mt-1 text-sm leading-6 text-zinc-600">{b.body}</p>
+                          {b.url && (
+                            <p className="mt-1 truncate text-xs text-[#E11D2A]">{b.url}</p>
+                          )}
+                        </div>
+                        <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold capitalize ${tone}`}>
+                          {b.status === "sending" ? "Sending…" : b.status}
+                        </span>
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-zinc-500">
+                        <span className="font-semibold text-emerald-700">Sent: {b.sentCount}</span>
+                        <span className="font-semibold text-red-600">Failed: {b.failedCount}</span>
+                        <span>Cleaned expired: {b.removedCount}</span>
+                        <span>Targeted: {b.totalCount}</span>
+                        <span>By: {b.sentBy}</span>
+                        <span>{b.sentAt ? formatDate(b.sentAt) : ""}</span>
+                      </div>
+                      {b.error && <p className="mt-2 text-xs text-zinc-500">Note: {b.error}</p>}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
       )}
     </main>
   );

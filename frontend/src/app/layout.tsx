@@ -3,6 +3,8 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Header } from "@/components/site/header";
 import { Footer } from "@/components/site/footer";
+import { RealtimeSync } from "@/components/site/realtime-sync";
+import { PushPrompt } from "@/components/site/push-prompt";
 import { siteLinks } from "@/lib/site-links";
 
 const geistSans = Geist({
@@ -24,11 +26,8 @@ export const metadata: Metadata = {
     template: "%s | DE SENSATIONAL MEDIA",
   },
   description: siteLinks.site.description,
-  icons: {
-    icon: [{ url: "/logo.jpg", type: "image/jpeg" }],
-    shortcut: ["/logo.jpg"],
-    apple: [{ url: "/logo.jpg" }],
-  },
+  // app/icon.jpg and app/apple-icon.jpg are detected automatically by Next.js.
+  // Declaring them here as well caused duplicate preload warnings.
   openGraph: {
     title: "DE SENSATIONAL MEDIA | Hot Gist. Fresh As E Drop.",
     description: siteLinks.site.description,
@@ -58,9 +57,11 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-[#FCFCFC] text-zinc-900">
+        <RealtimeSync />
         <Header />
         <div className="flex-1">{children}</div>
         <Footer />
+        <PushPrompt />
       </body>
     </html>
   );

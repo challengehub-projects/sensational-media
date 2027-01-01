@@ -1,12 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Comment, CommentMode } from "@/lib/types";
 import { engagementApi, getDeviceId } from "@/lib/engagement-api";
+import { friendlyApiError } from "@/lib/api-errors";
 import { refreshCommentCounts } from "@/lib/comment-count-store";
 import { setViewCount } from "@/lib/engagement-store";
 import { formatCount, formatDate } from "@/lib/utils";
-import { avatarTone, saveGuestName } from "@/lib/guest-identity";
+import { avatarTone, saveGuestName, useGuestName } from "@/lib/guest-identity";
+import { useRealtime } from "@/lib/realtime";
 
 type Props = {
   slug: string;
@@ -68,6 +71,20 @@ function IconReply() {
     </svg>
   );
 }
+function IconChevron({ open }: { open: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      aria-hidden="true"
+    >
+      <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 function IconTrash() {
   return (
     <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -85,13 +102,313 @@ function IconAlert() {
     </svg>
   );
 }
+function IconSmile() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8.5 14.2a4.2 4.2 0 0 0 7 0" strokeLinecap="round" />
+      <circle cx="9" cy="9.7" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="9.7" r="0.9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+const EMOJI_GROUPS = [
+  {
+    label: "Smileys",
+    icon: "😀",
+    emojis: [
+      "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂",
+      "🙂", "😊", "😍", "🥰", "😘", "😋", "😜", "🤪",
+      "🤔", "🫡", "😎", "🥳", "😏", "😒", "😭", "😤",
+      "😱", "🤯", "😳", "🫠", "😴", "🤤", "😬", "🙄",
+    ],
+  },
+  {
+    label: "Hands",
+    icon: "👏",
+    emojis: [
+      "👍", "👎", "👏", "🙌", "🤝", "🙏", "💪", "👊",
+      "✌️", "🤞", "🤟", "🤘", "👌", "🤌", "🫶", "👋",
+      "🫰", "🫵", "☝️", "✍️", "👐", "🤲", "💅", "🦾",
+    ],
+  },
+  {
+    label: "Love",
+    icon: "❤️",
+    emojis: [
+      "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍",
+      "💖", "💘", "💕", "💞", "💯", "💥", "💫", "✨",
+      "🌟", "⭐", "🎉", "🎊", "🎁", "🎈", "🥂", "🍾",
+    ],
+  },
+  {
+    label: "Vibes",
+    icon: "🔥",
+    emojis: [
+      "🔥", "🚀", "⚡", "💥", "👀", "🤫", "🤐", "🗣️",
+      "📢", "📣", "💬", "🫧", "🌚", "🌝", "😈", "👑",
+      "💎", "🏆", "🥇", "🎯", "🧠", "🫒", "☕", "🍿",
+    ],
+  },
+  {
+    label: "More",
+    icon: "🇳🇬",
+    emojis: [
+      "🇳🇬", "🦅", "💃", "🕺", "🎶", "🎤", "🎧", "🥁",
+      "🍽️", "🍲", "🍛", "🌶️", "🏠", "🚗", "✈️", "🌍",
+      "☀️", "🌧️", "🌈", "🐍", "🐪", "🦁", "🐐", "🙏🏾",
+    ],
+  },
+] as const;
+
+const STICKERS = [
+  { id: "fire", label: "Fire", emoji: "🔥" },
+  { id: "laugh", label: "Laughing", emoji: "😂" },
+  { id: "love", label: "Love", emoji: "😍" },
+  { id: "shock", label: "Shocked", emoji: "😱" },
+  { id: "mind", label: "Mind blown", emoji: "🤯" },
+  { id: "clap", label: "Applause", emoji: "👏" },
+  { id: "thumbs", label: "Thumbs up", emoji: "👍" },
+  { id: "eyes", label: "Eyes on it", emoji: "👀" },
+  { id: "cry", label: "Crying", emoji: "😭" },
+  { id: "cool", label: "Cool", emoji: "😎" },
+  { id: "party", label: "Party", emoji: "🥳" },
+  { id: "facepalm", label: "Facepalm", emoji: "🤦" },
+  { id: "sleep", label: "Sleepy", emoji: "😴" },
+  { id: "hype", label: "Hype", emoji: "🚀" },
+  { id: "pray", label: "Please", emoji: "🙏" },
+  { id: "naija", label: "Naija", emoji: "🇳🇬" },
+] as const;
+
+const STICKER_BY_ID = new Map<string, (typeof STICKERS)[number]>(
+  STICKERS.map((s) => [s.id, s]),
+);
+const STICKER_TOKEN = /\[\[sticker:([a-z0-9-]+)\]\]/g;
+
+function stickerToken(id: string) {
+  return `[[sticker:${id}]]`;
+}
+
+function hasStickerToken(text: string) {
+  return /\[\[sticker:[a-z0-9-]+\]\]/.test(text);
+}
+
+function commentPreview(text: string) {
+  return text.replace(STICKER_TOKEN, (_, id: string) => STICKER_BY_ID.get(id)?.emoji ?? "");
+}
+
+const COMMENT_MAX_LENGTH = 2000;
+
+function EmojiPickerButton({
+  value,
+  onChange,
+  textareaRef,
+  variant = "inline",
+  onStickerTap,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  textareaRef: RefObject<HTMLTextAreaElement | null>;
+  variant?: "bar" | "inline";
+  onStickerTap?: (token: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"emoji" | "sticker">("emoji");
+  const [tab, setTab] = useState(0);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open]);
+
+  function insertSnippet(snippet: string) {
+    const el = textareaRef.current;
+    const start = el?.selectionStart ?? value.length;
+    const end = el?.selectionEnd ?? value.length;
+    const next = value.slice(0, start) + snippet + value.slice(end);
+    if (next.length > COMMENT_MAX_LENGTH) return;
+    // Facebook-style: keep the pack open so readers can tap several emojis/stickers.
+    onChange(next);
+    requestAnimationFrame(() => {
+      // On desktop return focus for quick typing; on mobile keep the pack visible.
+      if (window.matchMedia("(pointer: fine)").matches) el?.focus();
+      const caret = start + snippet.length;
+      el?.setSelectionRange(caret, caret);
+    });
+  }
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        aria-label="Add emoji or sticker"
+        aria-expanded={open}
+        title="Emoji & stickers"
+        className={
+          variant === "bar"
+            ? `inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                open ? "bg-[#FFF2CC] text-[#8A6508]" : "bg-zinc-100 text-zinc-600 hover:bg-[#FFF7E0] hover:text-[#8A6508]"
+              }`
+            : `inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                open ? "bg-[#FFF2CC] text-[#8A6508]" : "text-zinc-500 hover:bg-[#FFF7E0] hover:text-[#8A6508]"
+              }`
+        }
+      >
+        <IconSmile />
+      </button>
+
+      {open && (
+        <div
+          className={`absolute bottom-full z-30 mb-2 w-[min(312px,calc(100vw-2.5rem))] rounded-2xl border border-black/10 bg-white p-3 shadow-[0_16px_45px_rgba(0,0,0,0.18)] ${
+            variant === "bar" ? "left-0" : "right-0"
+          }`}
+        >
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1 rounded-full bg-zinc-100 p-0.5">
+              <button
+                type="button"
+                onClick={() => setMode("emoji")}
+                aria-pressed={mode === "emoji"}
+                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                  mode === "emoji" ? "bg-white text-[#8A6508] shadow-sm" : "text-zinc-500 hover:text-zinc-800"
+                }`}
+              >
+                Emoji
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("sticker")}
+                aria-pressed={mode === "sticker"}
+                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                  mode === "sticker" ? "bg-white text-[#8A6508] shadow-sm" : "text-zinc-500 hover:text-zinc-800"
+                }`}
+              >
+                Stickers
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Close emoji and sticker pack"
+              title="Close pack"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-600 transition hover:bg-zinc-200 hover:text-zinc-900"
+            >
+              <IconClose />
+            </button>
+          </div>
+
+          {mode === "emoji" ? (
+            <>
+              <div className="mb-2 flex items-center gap-1 border-b border-black/8 pb-2">
+                {EMOJI_GROUPS.map((group, i) => (
+                  <button
+                    key={group.label}
+                    type="button"
+                    onClick={() => setTab(i)}
+                    aria-label={group.label}
+                    aria-pressed={tab === i}
+                    className={`flex h-8 w-8 items-center justify-center rounded-lg text-base transition ${
+                      tab === i ? "bg-[#FFF2CC] ring-1 ring-[#C99700]/40" : "hover:bg-zinc-100"
+                    }`}
+                  >
+                    {group.icon}
+                  </button>
+                ))}
+              </div>
+              <div className="grid max-h-44 grid-cols-8 gap-1 overflow-y-auto">
+                {EMOJI_GROUPS[tab].emojis.map((emoji, i) => (
+                  <button
+                    key={`${emoji}-${i}`}
+                    type="button"
+                    onClick={() => insertSnippet(emoji)}
+                    aria-label={`Insert ${emoji}`}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-xl leading-none transition hover:bg-[#FFF7E0] active:scale-95"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="grid max-h-56 grid-cols-4 gap-1.5 overflow-y-auto">
+              {STICKERS.map((sticker) => (
+                <button
+                  key={sticker.id}
+                  type="button"
+                  onClick={() => {
+                    if (onStickerTap) {
+                      onStickerTap(stickerToken(sticker.id));
+                      setOpen(false);
+                    } else {
+                      insertSnippet(stickerToken(sticker.id));
+                    }
+                  }}
+                  aria-label={`${onStickerTap ? "Post" : "Insert"} ${sticker.label} sticker`}
+                  className="flex flex-col items-center gap-0.5 rounded-xl p-1.5 transition hover:bg-[#FFF7E0] active:scale-95"
+                >
+                  <Image
+                    src={`/stickers/${sticker.id}.svg`}
+                    alt=""
+                    width={52}
+                    height={52}
+                    unoptimized
+                    className="h-[52px] w-[52px]"
+                  />
+                  <span className="truncate text-[10px] font-medium text-zinc-500">{sticker.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="mt-2 text-[11px] text-zinc-400">
+            {onStickerTap ? "Tap a sticker to post it right away." : "Text, emojis & stickers only for now."}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function CommentBody({ text }: { text: string }) {
-  // Render URLs as clickable links; keep everything else as plain text.
-  const parts = text.split(/(https?:\/\/[^\s<]+)/g);
+  // Render sticker tokens as images and URLs as clickable links.
+  const parts = text.split(/(\[\[sticker:[a-z0-9-]+\]\]|https?:\/\/[^\s<]+)/g);
   return (
     <p className="mt-1 whitespace-pre-wrap break-words text-[15px] leading-7 text-zinc-700">
       {parts.map((part, i) => {
+        const stickerMatch = /^\[\[sticker:([a-z0-9-]+)\]\]$/.exec(part);
+        if (stickerMatch) {
+          const sticker = STICKER_BY_ID.get(stickerMatch[1]);
+          if (sticker) {
+            return (
+              <Image
+                key={i}
+                src={`/stickers/${sticker.id}.svg`}
+                alt={sticker.label}
+                width={36}
+                height={36}
+                unoptimized
+                className="mx-0.5 inline-block h-9 w-9 align-[-0.4em]"
+              />
+            );
+          }
+        }
         if (/^https?:\/\/[^\s<]+$/.test(part)) {
           const clean = part.replace(/[),.;!?]+$/g, "");
           const trailing = part.slice(clean.length);
@@ -119,8 +436,20 @@ function countComments(items: Comment[]): number {
   return total;
 }
 
-function normalizeComments(items: Comment[]): Comment[] {
-  return items.map((c) => ({ ...c, replies: c.replies ? normalizeComments(c.replies) : [] }));
+function byNewest(a: Comment, b: Comment) {
+  return +new Date(b.createdAt) - +new Date(a.createdAt);
+}
+
+function byOldest(a: Comment, b: Comment) {
+  return +new Date(a.createdAt) - +new Date(b.createdAt);
+}
+
+function normalizeComments(items: Comment[], depth = 0): Comment[] {
+  const sorted = items.slice().sort(depth === 0 ? byNewest : byOldest);
+  return sorted.map((c) => ({
+    ...c,
+    replies: c.replies ? normalizeComments(c.replies, depth + 1) : [],
+  }));
 }
 
 function addReply(items: Comment[], parentId: string, reply: Comment): Comment[] {
@@ -169,10 +498,12 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   const [commentsLoading, setCommentsLoading] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [visibleCount, setVisibleCount] = useState(20);
-  const [name, setName] = useState("");
+  const { name, ready: identityReady } = useGuestName();
+  const [nameDraft, setNameDraft] = useState("");
   const [editingName, setEditingName] = useState(false);
   const [body, setBody] = useState("");
   const [replyTo, setReplyTo] = useState<string | null>(null);
+  const [replyPath, setReplyPath] = useState<Comment[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState("");
   const [commentBusyId, setCommentBusyId] = useState<string | null>(null);
@@ -180,23 +511,27 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [copied, setCopied] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Keep the composer at a normal single-line height, growing only if needed.
+  useEffect(() => {
+    if (!open || !identityReady || editingName || commentMode !== "open") return;
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
+  }, [body, open, identityReady, editingName, commentMode]);
+
   // per-comment local likes (demo)
   const [likedComments, setLikedComments] = useState<Record<string, boolean>>({});
   const likedCommentsRef = useRef<Record<string, boolean>>({});
 
-  function showFeedback(kind: Feedback["kind"], title: string, message: string) {
-    const m = message.toLowerCase();
-    const clean =
-      m.includes("failed to fetch") || m.includes("networkerror") || m.includes("load failed")
-        ? "Can't connect to the server right now. Please try again in a moment."
-        : m.includes("taking too long") || m.includes("waking up")
-          ? "The server is taking a bit longer than usual. Please try again in a moment."
-          : message;
-    setFeedback({ kind, title, message: clean });
-  }
+  const showFeedback = useCallback((kind: Feedback["kind"], title: string, message: string) => {
+    setFeedback({ kind, title, message: friendlyApiError(new Error(message)).message });
+  }, []);
 
   const totalComments = useMemo(() => countComments(comments), [comments]);
   const replyingToName = useMemo(() => (replyTo ? findAuthor(comments, replyTo) : null), [replyTo, comments]);
+  const activeReplyParent = replyPath[replyPath.length - 1] ?? null;
   const nameTone = avatarTone(name || "Guest");
 
   const url = useMemo(() => {
@@ -204,9 +539,9 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     return `${window.location.origin}/post/${slug}`;
   }, [slug]);
 
-  const loadComments = useCallback(async (silent = true) => {
+  const loadComments = useCallback(async (silent = true, withSkeleton = false) => {
     if (!deviceId) return;
-    setCommentsLoading(true);
+    if (withSkeleton) setCommentsLoading(true);
     try {
       const items = await engagementApi.listComments(slug, deviceId);
       setComments(normalizeComments(items));
@@ -220,27 +555,33 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
       }
       // otherwise keep existing/server-rendered comments
     } finally {
-      setCommentsLoading(false);
+      if (withSkeleton) setCommentsLoading(false);
     }
   }, [deviceId, slug, showFeedback]);
+
+  useRealtime((message) => {
+    if (message.type === "comments" && message.slug === slug) {
+      void loadComments(true);
+      return;
+    }
+    if (message.type === "post" && message.slug === slug) {
+      if (message.action === "likes") setLikesCount(message.value);
+      if (message.action === "views") {
+        setViewsCount(message.value);
+        setViewCount(slug, message.value);
+      }
+    }
+  }, slug);
 
   useEffect(() => {
     queueMicrotask(() => {
       setDeviceId(getDeviceId());
-      setName(saveGuestName());
       if (!slug) return;
       const savedLike = window.localStorage.getItem(`dsm_like_${slug}`) === "1";
       likedRef.current = savedLike;
       setLiked(savedLike);
     });
   }, [slug]);
-
-  useEffect(() => {
-    if (!deviceId) return;
-    queueMicrotask(() => {
-      void loadComments(true);
-    });
-  }, [deviceId, loadComments]);
 
   useEffect(() => {
     if (!slug || !deviceId) return;
@@ -327,8 +668,10 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     closeTimer.current = null;
     setClosing(false);
     setVisibleCount(20);
-    setCommentsLoading(true);
-    void loadComments(true);
+    setReplyPath([]);
+    const withSkeleton = comments.length === 0;
+    setCommentsLoading(withSkeleton);
+    void loadComments(true, withSkeleton);
     setOpen(true);
   }
 
@@ -336,6 +679,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     if (closeTimer.current) clearTimeout(closeTimer.current);
     setCommentsLoading(false);
     setEditingId(null);
+    setReplyPath([]);
     setClosing(true);
     closeTimer.current = setTimeout(() => {
       setOpen(false);
@@ -350,26 +694,35 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     setTimeout(() => textareaRef.current?.focus(), 0);
   }
 
+  function openReplies(comment: Comment) {
+    setReplyPath((path) => [...path, comment]);
+    setReplyTo(null);
+  }
+
+  function backOneReplyLevel() {
+    setReplyPath((path) => path.slice(0, -1));
+  }
+
   function startEdit(comment: Comment) {
+    // Sticker comments are delete-only.
+    if (hasStickerToken(comment.body)) return;
     setEditingId(comment.id);
     setEditBody(comment.body);
     setReplyTo(null);
   }
 
   function commitName() {
-    const finalName = saveGuestName(name);
-    setName(finalName);
+    saveGuestName(nameDraft);
     setEditingName(false);
   }
 
   function cancelNameChange() {
-    setName(saveGuestName());
+    setNameDraft(name);
     setEditingName(false);
   }
 
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const trimmed = body.trim();
+  async function submitComment(overrideBody?: string) {
+    const trimmed = (overrideBody ?? body).trim();
     if (trimmed.length < 3) {
       showFeedback("error", "Empty comment", "Write a real comment first.");
       return;
@@ -378,8 +731,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
       showFeedback("error", "Hold on", "Your browser is still getting ready. Try again in a second.");
       return;
     }
-    const finalName = saveGuestName(name);
-    setName(finalName);
+    const finalName = name || saveGuestName();
     setEditingName(false);
     setCommentBusyId("new");
     try {
@@ -403,6 +755,17 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
     } finally {
       setCommentBusyId(null);
     }
+  }
+
+  function postStickerNow(token: string) {
+    const merged = `${body.trim()} ${token}`.trim();
+    setBody(merged);
+    void submitComment(merged);
+  }
+
+  function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    void submitComment();
   }
 
   async function saveEdit(id: string) {
@@ -526,7 +889,7 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                   <p className="text-sm font-semibold text-zinc-900">{c.authorName}</p>
                   <p className="text-xs text-zinc-500">{formatDate(c.createdAt)}</p>
                 </div>
-                <p className="mt-1.5 line-clamp-2 text-sm leading-6 text-zinc-700">{c.body}</p>
+                <p className="mt-1.5 line-clamp-2 text-sm leading-6 text-zinc-700">{commentPreview(c.body)}</p>
                 {c.replies && c.replies.length > 0 && (
                   <p className="mt-2 text-xs font-medium text-[#8A6508]">{c.replies.length} repl{c.replies.length === 1 ? "y" : "ies"}</p>
                 )}
@@ -572,7 +935,8 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
               </button>
             </div>
 
-            <div className="min-h-0 flex-1 overscroll-contain overflow-y-auto px-4 py-4 sm:px-5">
+            <div className="relative min-h-0 flex-1">
+              <div className="h-full overscroll-contain overflow-y-auto px-4 py-4 sm:px-5">
               {commentMode === "off" ? (
                 <p className="text-sm text-zinc-500">Comments are turned off for this post.</p>
               ) : commentMode === "locked" ? (
@@ -609,12 +973,11 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                     <CommentItem
                       key={c.id}
                       comment={c}
-                      depth={0}
                       onReply={startReply}
+                      onViewReplies={openReplies}
                       liked={!!likedComments[c.id]}
                       likeCount={likedComments[c.id] ? 1 : 0}
                       onToggleLike={toggleCommentLike}
-                      likedComments={likedComments}
                       mine={!!c.mine}
                       onEdit={startEdit}
                       onDelete={requestDelete}
@@ -637,6 +1000,59 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                   )}
                 </div>
               )}
+              </div>
+
+              {activeReplyParent && (
+                <div className="absolute inset-0 z-10 flex flex-col bg-white">
+                  <div className="flex shrink-0 items-center gap-3 border-b border-black/8 px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={backOneReplyLevel}
+                      aria-label="Back"
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-700 transition hover:bg-zinc-200"
+                    >
+                      <span className="-rotate-90 inline-flex">
+                        <IconChevron open={false} />
+                      </span>
+                    </button>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#C99700]">
+                        Replies {replyPath.length > 1 ? `· level ${replyPath.length}` : ""}
+                      </p>
+                      <p className="truncate text-sm font-bold text-zinc-900">
+                        to {activeReplyParent.authorName}&apos;s comment
+                      </p>
+                    </div>
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
+                    <p className="mb-3 max-h-24 overflow-hidden rounded-xl bg-[#FFF7E0] p-3 text-sm leading-6 text-[#6B4E05]">
+                      {commentPreview(activeReplyParent.body)}
+                    </p>
+                    <div className="space-y-2.5">
+                      {(activeReplyParent.replies || []).map((r) => (
+                        <CommentItem
+                          key={r.id}
+                          comment={r}
+                          onReply={startReply}
+                          onViewReplies={openReplies}
+                          liked={!!likedComments[r.id]}
+                          likeCount={likedComments[r.id] ? 1 : 0}
+                          onToggleLike={toggleCommentLike}
+                          mine={!!r.mine}
+                          onEdit={startEdit}
+                          onDelete={requestDelete}
+                          editingId={editingId}
+                          editValue={editBody}
+                          onEditChange={setEditBody}
+                          onSaveEdit={(id) => void saveEdit(id)}
+                          onCancelEdit={() => setEditingId(null)}
+                          busyId={commentBusyId}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {commentMode === "open" && (
@@ -655,7 +1071,15 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                       </button>
                     </div>
                   )}
-                  {editingName ? (
+                  {!identityReady ? (
+                    <div className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl bg-zinc-50 px-3 py-2" aria-hidden="true">
+                      <div className="flex items-center gap-2">
+                        <div className="h-7 w-7 rounded-full bg-zinc-200" />
+                        <div className="h-3 w-32 rounded-full bg-zinc-200" />
+                      </div>
+                      <div className="h-3 w-10 rounded-full bg-zinc-200" />
+                    </div>
+                  ) : editingName ? (
                     <div className="rounded-xl border border-black/10 bg-zinc-50 px-3 py-2.5">
                       <label htmlFor="modal-comment-name" className="mb-1.5 block text-xs font-bold text-zinc-700">
                         Name (optional)
@@ -663,8 +1087,8 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                       <div className="flex flex-wrap gap-2">
                         <input
                           id="modal-comment-name"
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
+                          value={nameDraft}
+                          onChange={(e) => setNameDraft(e.target.value)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();
@@ -708,7 +1132,10 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                       </div>
                       <button
                         type="button"
-                        onClick={() => setEditingName(true)}
+                        onClick={() => {
+                          setNameDraft(name);
+                          setEditingName(true);
+                        }}
                         className="shrink-0 text-xs font-bold text-[#A86F00] hover:underline"
                       >
                         Change
@@ -716,24 +1143,39 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
                     </div>
                   )}
 
-                  <div>
+                  <div className="flex items-center gap-2">
+                    <EmojiPickerButton
+                      value={body}
+                      onChange={setBody}
+                      textareaRef={textareaRef}
+                      variant="bar"
+                      onStickerTap={postStickerNow}
+                    />
                     <label htmlFor="modal-comment-body" className="sr-only">Comment</label>
                     <textarea
                       ref={textareaRef}
                       id="modal-comment-body"
                       value={body}
                       onChange={(e) => setBody(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          if (body.trim() && commentBusyId !== "new") {
+                            void submitComment();
+                          }
+                        }
+                      }}
                       placeholder={replyTo ? `Reply to ${replyingToName || "this comment"}...` : "Drop your gist..."}
-                      rows={2}
-                      className="w-full resize-none rounded-xl border border-black/10 bg-zinc-50 px-3 py-2.5 text-sm outline-none transition focus:border-[#C99700] focus:bg-white"
+                      rows={1}
+                      maxLength={COMMENT_MAX_LENGTH}
+                      className="h-10 min-h-10 max-h-24 flex-1 resize-none rounded-[20px] border border-black/10 bg-zinc-50 px-4 py-2 text-sm leading-5 outline-none transition focus:border-[#C99700] focus:bg-white"
                     />
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="text-[11px] leading-5 text-zinc-500">
-                      Be respectful. Links are allowed and will be clickable.
-                    </p>
-                    <button type="submit" disabled={commentBusyId === "new"} className="rounded-full bg-[#C99700] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#B38600] disabled:opacity-60">
-                      {commentBusyId === "new" ? "Posting…" : replyTo ? "Reply" : "Post"}
+                    <button
+                      type="submit"
+                      disabled={commentBusyId === "new" || !body.trim()}
+                      className="inline-flex h-10 shrink-0 items-center justify-center rounded-full bg-[#C99700] px-4 text-sm font-semibold text-white transition hover:bg-[#B38600] disabled:opacity-50"
+                    >
+                      {commentBusyId === "new" ? "…" : replyTo ? "Reply" : "Post"}
                     </button>
                   </div>
                 </form>
@@ -838,12 +1280,11 @@ export function PostEngagement({ slug, title, initialViews, initialLikes, initia
 
 function CommentItem({
   comment,
-  depth,
   onReply,
+  onViewReplies,
   liked,
   likeCount,
   onToggleLike,
-  likedComments,
   mine,
   onEdit,
   onDelete,
@@ -855,12 +1296,11 @@ function CommentItem({
   busyId,
 }: {
   comment: Comment;
-  depth: number;
   onReply: (id: string) => void;
+  onViewReplies: (comment: Comment) => void;
   liked: boolean;
   likeCount: number;
   onToggleLike: (id: string) => void;
-  likedComments: Record<string, boolean>;
   mine: boolean;
   onEdit: (comment: Comment) => void;
   onDelete: (comment: Comment) => void;
@@ -872,13 +1312,14 @@ function CommentItem({
   busyId: string | null;
 }) {
   const replies = comment.replies || [];
-  const canNest = depth < 3;
+  const replyCount = countComments(replies);
   const editing = editingId === comment.id;
   const busy = busyId === comment.id;
+  const editTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const tone = avatarTone(comment.authorName || "Reader");
   return (
-    <div className={depth > 0 ? "ml-4 border-l border-[#EEDFAF] pl-3 sm:ml-6" : ""}>
+    <div>
       <article className="flex gap-3 rounded-2xl bg-white px-3 py-3 ring-1 ring-black/5 sm:px-4">
         <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-black ring-1 ${tone.bg} ${tone.text} ${tone.ring}`}>
           {comment.authorName.slice(0, 1).toUpperCase()}
@@ -898,12 +1339,19 @@ function CommentItem({
 
           {editing ? (
             <div className="mt-2">
-              <textarea
-                value={editValue}
-                onChange={(e) => onEditChange(e.target.value)}
-                rows={3}
-                className="w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm outline-none focus:border-[#C99700]"
-              />
+              <div className="relative">
+                <textarea
+                  ref={editTextareaRef}
+                  value={editValue}
+                  onChange={(e) => onEditChange(e.target.value)}
+                  rows={3}
+                  maxLength={COMMENT_MAX_LENGTH}
+                  className="w-full resize-none rounded-xl border border-black/10 bg-white px-3 py-2 pr-11 text-sm outline-none focus:border-[#C99700]"
+                />
+                <div className="absolute bottom-2 right-2">
+                  <EmojiPickerButton value={editValue} onChange={onEditChange} textareaRef={editTextareaRef} />
+                </div>
+              </div>
               <div className="mt-2 flex gap-2">
                 <button
                   type="button"
@@ -947,13 +1395,15 @@ function CommentItem({
             </button>
             {mine && !editing && (
               <>
-                <button
-                  type="button"
-                  onClick={() => onEdit(comment)}
-                  className="text-[#8A6508] hover:underline"
-                >
-                  Edit
-                </button>
+                {!hasStickerToken(comment.body) && (
+                  <button
+                    type="button"
+                    onClick={() => onEdit(comment)}
+                    className="text-[#8A6508] hover:underline"
+                  >
+                    Edit
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={busy}
@@ -968,30 +1418,15 @@ function CommentItem({
         </div>
       </article>
 
-      {replies.length > 0 && (
-        <div className="mt-2 space-y-2">
-          {replies.map((r) => (
-            <CommentItem
-              key={r.id}
-              comment={r}
-              depth={canNest ? depth + 1 : depth}
-              onReply={onReply}
-              liked={!!likedComments[r.id]}
-              likeCount={likedComments[r.id] ? 1 : 0}
-              onToggleLike={onToggleLike}
-              likedComments={likedComments}
-              mine={!!r.mine}
-              onEdit={onEdit}
-              onDelete={onDelete}
-              editingId={editingId}
-              editValue={editValue}
-              onEditChange={onEditChange}
-              onSaveEdit={onSaveEdit}
-              onCancelEdit={onCancelEdit}
-              busyId={busyId}
-            />
-          ))}
-        </div>
+      {replyCount > 0 && (
+        <button
+          type="button"
+          onClick={() => onViewReplies(comment)}
+          className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#FFF7E0] px-3 py-1.5 text-[11px] font-bold text-[#7A5905] transition hover:bg-[#FFEFCC]"
+        >
+          <IconChevron open={false} />
+          View {replyCount} {replyCount === 1 ? "reply" : "replies"}
+        </button>
       )}
     </div>
   );
