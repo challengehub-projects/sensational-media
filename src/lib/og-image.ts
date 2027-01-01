@@ -60,6 +60,9 @@ export function cloudinaryOgImageUrl(coverUrl: string, post: Pick<Post, "views" 
   const versionIndex = parts.findIndex((part) => /^v\d+$/.test(part));
   const publicPath = versionIndex >= 0 ? parts.slice(versionIndex).join("/") : parts.join("/");
   if (!publicPath) return null;
+  // Cloudinary resolves the asset by public ID, so end the URL in .jpg for crawlers
+  // that sniff the extension, even when the stored source is a .webp watermarked JPG.
+  const jpgPublicPath = publicPath.replace(/\.(webp|avif|png|gif)$/i, ".jpg");
 
   const counts = engagementCounts(post);
   const brand = encodeURIComponent("DE SENSATIONAL MEDIA");
@@ -69,14 +72,14 @@ export function cloudinaryOgImageUrl(coverUrl: string, post: Pick<Post, "views" 
   // Full-width dark bottom bar + gold accent line, baked after the 1200x630 crop so
   // it can never be cropped away (unlike the original tall-image corner watermark).
   const layers = [
-    "l_text:Arial_1:x,co_rgb:0B0B0B,b_rgb:0B0B0B/c_scale,w_1200,h_96/fl_layer_apply,g_south",
-    "l_text:Arial_1:x,co_rgb:C99700,b_rgb:C99700/c_scale,w_1200,h_4/fl_layer_apply,g_south,y_96",
+    "l_text:Arial_1:x,co_rgb:0B0B0B,b_rgb:0B0B0B,w_1200,h_96,c_fill,g_south",
+    "l_text:Arial_1:x,co_rgb:C99700,b_rgb:C99700,w_1200,h_4,c_fill,g_south,y_96",
     `l_text:Arial_28_bold:${brand},co_rgb:C99700,g_south_west,x_32,y_40`,
     `l_text:Arial_17:${domain},co_rgb:F3D58A,g_south_west,x_32,y_10`,
     `l_text:Arial_24_bold:${stats},co_white,g_south_east,x_32,y_34`,
   ].join("/");
 
-  return `${prefix}/image/upload/w_1200,h_630,c_fill,f_jpg,q_80/${layers}/${publicPath}`;
+  return `${prefix}/image/upload/w_1200,h_630,c_fill,f_jpg,q_80/${layers}/${jpgPublicPath}`;
 }
 
 /**
