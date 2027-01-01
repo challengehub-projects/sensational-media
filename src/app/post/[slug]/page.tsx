@@ -24,6 +24,46 @@ function teaser(text: string, max = 160) {
   return `${(lastSpace > 80 ? cut.slice(0, lastSpace) : cut).trim()}...`;
 }
 
+/** Per-article structured data so Google targets each story for its own topic. */
+function articleJsonLd(post: NonNullable<Awaited<ReturnType<typeof getPostBySlug>>>) {
+  const siteUrl = siteLinks.site.url.replace(/\/$/, "");
+  const url = `${siteUrl}/post/${post.slug}`;
+  const og = buildOgImage(post);
+  const data = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "NewsArticle",
+        headline: post.title,
+        description: teaser(post.excerpt || post.title, 160),
+        image: [og.url],
+        datePublished: post.publishedAt,
+        dateModified: post.updatedAt || post.publishedAt,
+        inLanguage: "en-NG",
+        author: { "@type": "Organization", name: post.author || "DE SENSATIONAL MEDIA", url: siteUrl },
+        publisher: {
+          "@type": "Organization",
+          name: "DE SENSATIONAL MEDIA",
+          url: siteUrl,
+          logo: { "@type": "ImageObject", url: `${siteUrl}/icon.jpg` },
+        },
+        mainEntityOfPage: { "@type": "WebPage", "@id": url },
+        articleSection: CATEGORY_LABELS[post.category],
+        keywords: [CATEGORY_LABELS[post.category], ...(post.tags || [])].filter(Boolean).join(", "),
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Home", item: siteUrl },
+          { "@type": "ListItem", position: 2, name: CATEGORY_LABELS[post.category], item: `${siteUrl}${categoryHref(post.category)}` },
+          { "@type": "ListItem", position: 3, name: post.title, item: url },
+        ],
+      },
+    ],
+  };
+  return JSON.stringify(data).replace(/</g, "\\u003c");
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const post = await getPostBySlug(slug);
@@ -35,9 +75,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // Short teaser only (never the full writeup) so forwards make people curious to tap.
   const description = teaser(post.excerpt || post.title, 160);
   const socialTitle = post.title;
+  const keywords = [
+    post.title,
+    CATEGORY_LABELS[post.category],
+    "DE SENSATIONAL MEDIA",
+    ...(post.tags || []),
+  ].filter(Boolean);
   return {
     title: post.title,
     description,
+    keywords,
+    robots: { index: true, follow: true },
     alternates: { canonical: url },
     openGraph: {
       title: socialTitle,
@@ -47,7 +95,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       siteName: "DE SENSATIONAL MEDIA",
       locale: "en_NG",
       publishedTime: post.publishedAt,
+      modifiedTime: post.updatedAt || post.publishedAt,
       authors: [post.author],
+      section: CATEGORY_LABELS[post.category],
+      tags: keywords,
       images: [
         {
           url: og.url,
@@ -76,6 +127,11 @@ export default async function PostPage({ params }: Props) {
   const related = await getRelatedPosts(post, 3);
 
   return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: articleJsonLd(post) }}
+      />
     <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
       <div className="mx-auto max-w-4xl">
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-sm text-zinc-500">
@@ -165,5 +221,6 @@ export default async function PostPage({ params }: Props) {
         </section>
       )}
     </main>
+    </>
   );
 }

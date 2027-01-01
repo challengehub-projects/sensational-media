@@ -3,14 +3,15 @@ import Link from "next/link";
 import { PostCard } from "@/components/site/post-card";
 import { getPostsByCategory } from "@/lib/blog-data";
 import { categoryLabel } from "@/lib/utils";
+import { siteLinks } from "@/lib/site-links";
 import type { Category } from "@/lib/types";
 
 const CATEGORY_COPY: Record<string, string> = {
-  entertainment: "Music, celebs, trends, and gist wey dey burst brain.",
-  news: "The news that matters, explained sharp-sharp.",
-  sports: "Matches, reactions, and sports talk for real fans.",
-  academics: "School updates, exam tips, and what students need to know.",
-  finance: "Money moves, fees, savings, and smart student finance gist.",
+  entertainment: "Music, celebrities, culture, and the trends people are talking about.",
+  news: "The stories that matter, reported clearly and concisely.",
+  sports: "Matches, results, reactions, and analysis for dedicated fans.",
+  academics: "School updates, exam tips, and practical guidance for students.",
+  finance: "Money management, fees, savings, and personal finance insights.",
 };
 
 type Props = { params: Promise<{ name: string }> };
@@ -20,7 +21,19 @@ export const revalidate = 30;
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { name } = await params;
   const label = categoryLabel(name as Category);
-  return { title: `${label} | DE SENSATIONAL MEDIA` };
+  const siteUrl = siteLinks.site.url.replace(/\/$/, "");
+  const url = `${siteUrl}/category/${name}`;
+  const description =
+    CATEGORY_COPY[name as Category] ??
+    `Latest ${label.toLowerCase()} news, stories and updates from DE SENSATIONAL MEDIA.`;
+  return {
+    title: `${label} | DE SENSATIONAL MEDIA`,
+    description,
+    keywords: [label, "DE SENSATIONAL MEDIA", "Nigeria news"],
+    robots: { index: true, follow: true },
+    alternates: { canonical: url },
+    openGraph: { title: `${label} | DE SENSATIONAL MEDIA`, description, url, type: "website" },
+  };
 }
 
 export default async function CategoryPage({ params }: Props) {

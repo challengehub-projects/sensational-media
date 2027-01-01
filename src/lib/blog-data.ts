@@ -69,6 +69,7 @@ function toPost(row: ApiRow): Post {
     readTimeMin: typeof row.readTimeMin === "number" ? row.readTimeMin : 2,
     author: text(row.author, "DE SENSATIONAL MEDIA"),
     publishedAt: text(row.publishedAt, new Date().toISOString()),
+    updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : undefined,
     views: typeof row.views === "number" ? row.views : 0,
     likes: typeof row.likes === "number" ? row.likes : 0,
     commentCount:

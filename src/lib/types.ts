@@ -30,6 +30,7 @@ export type Post = {
   likes: number;
   commentCount?: number;
   publishedAt: string;
+  updatedAt?: string;
   trendingScore?: number;
   comments: Comment[];
   status?: "draft" | "published";

@@ -28,7 +28,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     .filter((p) => p.status === "published")
     .map((p) => ({
       url: `${siteUrl}/post/${p.slug}`,
-      lastModified: new Date(p.publishedAt),
+      lastModified: new Date(p.updatedAt || p.publishedAt),
       changeFrequency: "daily",
       priority: 0.9,
     }));
