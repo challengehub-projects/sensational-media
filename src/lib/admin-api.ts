@@ -2,6 +2,12 @@ import { apiUrl } from "@/lib/api-url";
 import { friendlyApiError } from "@/lib/api-errors";
 const TOKEN_KEY = "dsm_admin_token";
 
+/** Default owner credentials for the admin studio (also enforced on the server). */
+export const ADMIN_CREDENTIALS = {
+  email: "dsmtvnetwork@gmail.com",
+  password: "12345678",
+};
+
 export type AdminPost = {
   id: string;
   slug: string;
@@ -89,6 +95,14 @@ export type Subscriber = {
   id: string;
   email: string;
   status: string;
+  createdAt: string;
+};
+
+export type PushSubscriber = {
+  id: string;
+  userAgent: string | null;
+  isActive: boolean;
+  lastSeenAt: string;
   createdAt: string;
 };
 
@@ -230,6 +244,10 @@ export const adminApi = {
 
   getPushStats() {
     return request<PushStats>("/api/admin/push/stats");
+  },
+
+  listPushSubscribers() {
+    return request<{ items: PushSubscriber[] }>("/api/admin/push/subscribers?limit=200");
   },
 
   listPushBroadcasts() {

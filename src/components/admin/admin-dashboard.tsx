@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
+  ADMIN_CREDENTIALS,
   adminApi,
   getAdminToken,
   setAdminToken,
@@ -12,6 +13,7 @@ import {
   type PostPayload,
   type PushBroadcast,
   type PushStats,
+  type PushSubscriber,
   type Subscriber,
 } from "@/lib/admin-api";
 import { friendlyApiError } from "@/lib/api-errors";
@@ -190,12 +192,21 @@ function excerptFromStory(story: string, title: string) {
   return first.length > 200 ? `${first.slice(0, 197).trimEnd()}...` : first;
 }
 
+function deviceLabel(ua: string | null) {
+  if (!ua) return "Mobile browser";
+  if (/iPhone|iPad|iPod/i.test(ua)) return "iPhone / iPad";
+  if (/Android/i.test(ua)) return "Android device";
+  if (/Windows/i.test(ua)) return "Windows browser";
+  if (/Mac OS X/i.test(ua)) return "Mac browser";
+  return "Web browser";
+}
+
 export function AdminDashboard() {
   const [session, setSession] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<Tab>("compose");
-  const [email, setEmail] = useState("admin@sensationalmedia.ng");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState(ADMIN_CREDENTIALS.email);
+  const [password, setPassword] = useState(ADMIN_CREDENTIALS.password);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
   const [pendingDeletes, setPendingDeletes] = useState<string[]>([]);
@@ -206,6 +217,7 @@ export function AdminDashboard() {
   const [posts, setPosts] = useState<AdminPost[]>([]);
   const [comments, setComments] = useState<PendingComment[]>([]);
   const [subscribers, setSubscribers] = useState<Subscriber[]>([]);
+  const [pushSubscribers, setPushSubscribers] = useState<PushSubscriber[]>([]);
   const [categories, setCategories] = useState<AdminCategory[]>([]);
   const [newCategory, setNewCategory] = useState("");
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
@@ -304,16 +316,18 @@ export function AdminDashboard() {
     setLoading(true);
     setError("");
     try {
-      const [postData, commentData, subData, cacheData, catData] = await Promise.all([
+      const [postData, commentData, subData, pushSubData, cacheData, catData] = await Promise.all([
         adminApi.listPosts(),
         adminApi.listPendingComments(),
         adminApi.listSubscribers(),
+        adminApi.listPushSubscribers().catch(() => ({ items: [] as PushSubscriber[] })),
         adminApi.cacheStats(),
         adminApi.listCategories().catch(() => ({ items: [] as AdminCategory[] })),
       ]);
       setPosts(postData.items);
       setComments(commentData.items);
       setSubscribers(subData.items);
+      setPushSubscribers(pushSubData.items);
       setCache(cacheData);
       if (catData.items.length) setCategories(catData.items);
     } catch (err) {
@@ -750,8 +764,8 @@ export function AdminDashboard() {
             </button>
           </form>
           <p className="mt-5 text-xs leading-5 text-zinc-400">
-            Credentials are set in the backend <code>ADMIN_EMAIL</code> / <code>ADMIN_PASSWORD</code> env vars.
-            If login is slow, the Render backend is likely waking from sleep — retry in a few seconds.
+            Default credentials are prefilled. If login is slow, the Render backend is likely waking
+            from sleep — retry in a few seconds.
           </p>
         </div>
         <ToastStack items={toasts} onDismiss={dismissToast} />
@@ -765,7 +779,11 @@ export function AdminDashboard() {
     { id: "drafts", label: "Drafts", badge: draftPosts.length },
     { id: "categories", label: "Categories", badge: categories.length || undefined },
     { id: "comments", label: "Comments", badge: comments.length },
-    { id: "subscribers", label: "Subscribers", badge: subscribers.length },
+    {
+      id: "subscribers",
+      label: "Subscribers",
+      badge: subscribers.length + pushSubscribers.filter((s) => s.isActive).length,
+    },
     { id: "push", label: "Push", badge: pushStats ? pushStats.activeSubscribers : undefined },
   ];
 
@@ -1525,19 +1543,53 @@ export function AdminDashboard() {
       )}
 
       {tab === "subscribers" && (
-        <section className="mt-7 rounded-3xl border border-black/10 bg-white p-5 sm:p-7">
-          <h2 className="text-xl font-black tracking-tight text-zinc-950">Newsletter subscribers</h2>
-          <p className="mt-1 text-sm text-zinc-500">{subscribers.length} people on the list.</p>
-          <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {subscribers.map((s) => (
-              <div key={s.id} className="rounded-2xl border border-black/8 px-4 py-3">
-                <p className="truncate text-sm font-semibold text-zinc-800">{s.email}</p>
-                <p className="mt-1 text-xs text-zinc-400">{formatDate(s.createdAt)}</p>
-              </div>
-            ))}
-            {subscribers.length === 0 && <p className="text-sm text-zinc-500">No subscribers yet.</p>}
-          </div>
-        </section>
+        <div className="mt-7 space-y-6">
+          <section className="rounded-3xl border border-black/10 bg-white p-5 sm:p-7">
+            <h2 className="text-xl font-black tracking-tight text-zinc-950">Push notification subscribers</h2>
+            <p className="mt-1 text-sm text-zinc-500">
+              {pushSubscribers.filter((s) => s.isActive).length} active · {pushSubscribers.length} total devices
+              subscribed to alerts.
+            </p>
+            <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {pushSubscribers.map((s) => (
+                <div key={s.id} className="rounded-2xl border border-black/8 px-4 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="truncate text-sm font-semibold text-zinc-800">{deviceLabel(s.userAgent)}</p>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        s.isActive ? "bg-emerald-50 text-emerald-700" : "bg-zinc-100 text-zinc-500"
+                      }`}
+                    >
+                      {s.isActive ? "Active" : "Inactive"}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-zinc-400">
+                    Joined {formatDate(s.createdAt)} · Last seen {formatDate(s.lastSeenAt)}
+                  </p>
+                </div>
+              ))}
+              {pushSubscribers.length === 0 && (
+                <p className="text-sm text-zinc-500">No push subscribers yet.</p>
+              )}
+            </div>
+          </section>
+
+          <section className="rounded-3xl border border-black/10 bg-white p-5 sm:p-7">
+            <h2 className="text-xl font-black tracking-tight text-zinc-950">Newsletter subscribers</h2>
+            <p className="mt-1 text-sm text-zinc-500">{subscribers.length} email addresses on the list.</p>
+            <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {subscribers.map((s) => (
+                <div key={s.id} className="rounded-2xl border border-black/8 px-4 py-3">
+                  <p className="truncate text-sm font-semibold text-zinc-800">{s.email}</p>
+                  <p className="mt-1 text-xs text-zinc-400">{formatDate(s.createdAt)}</p>
+                </div>
+              ))}
+              {subscribers.length === 0 && (
+                <p className="text-sm text-zinc-500">No email newsletter signups yet.</p>
+              )}
+            </div>
+          </section>
+        </div>
       )}
 
       {tab === "push" && (
